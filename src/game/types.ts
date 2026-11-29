@@ -25,7 +25,12 @@ export type BrownieActionState =
   | 'sit_in'
   | 'curtain_climb'
   | 'shoulder_goblin'
-  | 'wall_stare';
+  | 'wall_stare'
+  | 'rest_chin'
+  | 'sleep_side'
+  | 'sprawl'
+  | 'sleep_curl'
+  | 'stretch_yawn';
 
 export type BrownieAudioSlot =
   | 'demand_meow'
@@ -120,6 +125,7 @@ export interface HudSnapshot {
   comboCount: number;
   comboTimer: number;
   actionState: BrownieActionState;
+  isPurring: boolean;
   carryingItem: string | null;
   interactPrompt: string | null;
   jumpTargetLabel: string | null;

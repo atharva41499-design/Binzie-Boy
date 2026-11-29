@@ -30,6 +30,7 @@ const INITIAL_HUD: HudSnapshot = {
   comboCount: 0,
   comboTimer: 0,
   actionState: 'loaf',
+  isPurring: false,
   carryingItem: null,
   interactPrompt: null,
   jumpTargetLabel: null,
@@ -116,6 +117,13 @@ export default function App() {
       });
       engineRef.current = engine;
 
+      const prefs = engine.saveManager.getProfile().preferences;
+      engine.audio.setMuted(prefs.muted);
+      setMuted(prefs.muted);
+      if (prefs.touchEnabled !== null) {
+        setTouchEnabled(prefs.touchEnabled);
+      }
+
       void engine.audio.loadManifest().then((loaded) => {
         setManifest(loaded);
       });
@@ -147,7 +155,16 @@ export default function App() {
     if (!engine) return;
     const next = !engine.audio.isMuted();
     engine.audio.setMuted(next);
+    engine.saveManager.updatePreferences({ muted: next });
     setMuted(next);
+  }, []);
+
+  const handleToggleTouchControls = useCallback(() => {
+    setTouchEnabled((prev) => {
+      const next = !prev;
+      engineRef.current?.saveManager.updatePreferences({ touchEnabled: next });
+      return next;
+    });
   }, []);
 
   const handleSnapPhoto = useCallback(() => {
@@ -214,9 +231,8 @@ export default function App() {
           hud={hud}
           muted={muted}
           touchEnabled={touchEnabled}
-          onToggleTouchControls={() => setTouchEnabled((t) => !t)}
+          onToggleTouchControls={handleToggleTouchControls}
           onToggleMute={handleToggleMute}
-          onMeow={() => engineRef.current?.triggerMeow()}
           onOpenVoiceStudio={handleOpenVoiceStudio}
           onTogglePhotoMode={() => engineRef.current?.togglePhotoMode()}
           onCycleCamera={() => engineRef.current?.cycleCameraPreset()}
@@ -224,6 +240,12 @@ export default function App() {
           onToggleMonsoon={() => engineRef.current?.toggleMonsoonMode()}
           onToggleSandboxNight={() => engineRef.current?.toggleMidnightSandbox()}
           onRestart={() => engineRef.current?.startNewGame(hud.phase === 'sandbox' ? 'sandbox' : 'story')}
+          onTogglePurr={() => engineRef.current?.togglePurr()}
+          onLoaf={() => engineRef.current?.triggerLoafOrWallStare()}
+          onBread={() => engineRef.current?.triggerKnead()}
+          onLieDown={() => engineRef.current?.triggerLieDown()}
+          onGroom={() => engineRef.current?.triggerGroom()}
+          onStretchYawn={() => engineRef.current?.triggerStretchYawn()}
         />
       )}
 
@@ -239,9 +261,6 @@ export default function App() {
           onMeow={() => engineRef.current?.triggerMeow()}
           onCrouchChange={handleTouchCrouch}
           onZoomies={() => engineRef.current?.triggerZoomies()}
-          onLoaf={() => engineRef.current?.triggerLoafOrWallStare()}
-          onKnead={() => engineRef.current?.triggerKnead()}
-          onGroom={() => engineRef.current?.triggerGroom()}
         />
       )}
 

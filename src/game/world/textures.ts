@@ -67,12 +67,27 @@ export interface ApartmentTextures {
   tabbyFur: THREE.CanvasTexture;
   brownieFaceFur: THREE.CanvasTexture;
   ruffFur: THREE.CanvasTexture;
+  limbFur: THREE.CanvasTexture;
   furBump: THREE.CanvasTexture;
   furAlphaTuft: THREE.CanvasTexture;
   brownieEye: THREE.CanvasTexture;
   glowHalo: THREE.CanvasTexture;
   cityWindowGrid: THREE.CanvasTexture;
   corridorTile: THREE.CanvasTexture;
+  courtyardPavers: THREE.CanvasTexture;
+  paversBump: THREE.CanvasTexture;
+  streetAsphalt: THREE.CanvasTexture;
+  asphaltBump: THREE.CanvasTexture;
+  corrugatedMetalBump: THREE.CanvasTexture;
+  societySignboard: THREE.CanvasTexture;
+  tapriBanner: THREE.CanvasTexture;
+  mailboxPlates: THREE.CanvasTexture;
+  mhPlateSedan: THREE.CanvasTexture;
+  mhPlateScooter: THREE.CanvasTexture;
+  nightSky: THREE.CanvasTexture;
+  pigeonPlumage: THREE.CanvasTexture;
+  pomFur: THREE.CanvasTexture;
+  calicoFur: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -307,7 +322,7 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   }
   const terracottaPot = finalizeColorTexture(terC, 1, 1, aniso);
 
-  // 15. Brownie's warm golden-ginger & honey-apricot longhair coat
+  // 15. Brownie's warm golden-ginger & honey-apricot longhair coat (Reference B)
   const [furC, furCtx] = makeCanvas(512, 512);
   const grad = furCtx.createLinearGradient(0, 0, 0, 512);
   grad.addColorStop(0, '#b8641d'); // warm ginger-orange dorsal spine
@@ -348,7 +363,7 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   }
   const tabbyFur = finalizeColorTexture(furC, 1, 1, aniso);
 
-  // 16. Brownie's cute golden-ginger Persian face fur with soft forehead 'M' & cheek stripes
+  // 16. Brownie's cute golden-ginger Persian face fur with soft forehead 'M' & cheek stripes (Reference B)
   const [faceC, faceCtx] = makeCanvas(256, 256);
   const fGrad = faceCtx.createRadialGradient(128, 144, 16, 128, 128, 134);
   fGrad.addColorStop(0, '#f9d59c'); // soft creamy-apricot snout & whisker pads
@@ -385,7 +400,7 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   }
   const brownieFaceFur = finalizeColorTexture(faceC, 1, 1, aniso);
 
-  // 16b. Soft Fluffy Honey-Apricot Chest Ruff Texture
+  // 16b. Soft Fluffy Honey-Apricot Chest Ruff Texture (Reference B)
   const [ruffC, ruffCtx] = makeCanvas(256, 256);
   const ruffG = ruffCtx.createLinearGradient(0, 0, 0, 256);
   ruffG.addColorStop(0, '#fae0b0'); // sunlit honey-cream inner ruff curls
@@ -406,7 +421,28 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   }
   const ruffFur = finalizeColorTexture(ruffC, 1, 1, aniso);
 
-  // 16c. Long-Hair Fur Strand Bump Map (NoColorSpace)
+  // 16c. Warm Apricot-Ginger Limb Coat Texture (matches Reference B plush leg shading)
+  const [limbC, limbCtx] = makeCanvas(256, 256);
+  const limbG = limbCtx.createLinearGradient(0, 0, 0, 256);
+  limbG.addColorStop(0.0, '#d98032');
+  limbG.addColorStop(0.48, '#ebb268');
+  limbG.addColorStop(1.0, '#f4c586');
+  limbCtx.fillStyle = limbG;
+  limbCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1800; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    limbCtx.strokeStyle =
+      Math.random() > 0.44 ? 'rgba(255, 232, 185, 0.36)' : 'rgba(176, 90, 26, 0.22)';
+    limbCtx.lineWidth = 1.4;
+    limbCtx.beginPath();
+    limbCtx.moveTo(x, y);
+    limbCtx.quadraticCurveTo(x + (Math.random() - 0.5) * 5, y + 8, x + (Math.random() - 0.5) * 4, y + 16);
+    limbCtx.stroke();
+  }
+  const limbFur = finalizeColorTexture(limbC, 1, 1, aniso);
+
+  // 16d. Long-Hair Fur Strand Bump Map (NoColorSpace, Reference B plush relief)
   const [fBumpC, fBumpCtx] = makeCanvas(256, 256);
   fBumpCtx.fillStyle = '#808080';
   fBumpCtx.fillRect(0, 0, 256, 256);
@@ -425,7 +461,6 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   // 17. Feathered Long-Hair Fur Tuft Alpha Mask (for cheek ruffs, pantaloons & bottle-brush tail)
   const [tuftC, tuftCtx] = makeCanvas(128, 128);
   tuftCtx.clearRect(0, 0, 128, 128);
-  // Draw overlapping feathered tapering locks pointing downward (+V)
   const strandCount = 26;
   for (let i = 0; i < strandCount; i++) {
     const u = i / (strandCount - 1);
@@ -488,23 +523,124 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   glowHalo.wrapS = THREE.ClampToEdgeWrapping;
   glowHalo.wrapT = THREE.ClampToEdgeWrapping;
 
-  // 20. Nighttime city building lit window grid
+  // 20. Nighttime city building lit architectural facade grid
   const [cityC, cityCtx] = makeCanvas(256, 512);
-  cityCtx.fillStyle = '#0d1322';
+  const cityGrad = cityCtx.createLinearGradient(0, 0, 0, 512);
+  cityGrad.addColorStop(0, '#10182b');
+  cityGrad.addColorStop(1, '#090d18');
+  cityCtx.fillStyle = cityGrad;
   cityCtx.fillRect(0, 0, 256, 512);
-  for (let y = 16; y < 496; y += 26) {
+  for (let y = 14; y < 498; y += 26) {
+    // Concrete floor slab band
+    cityCtx.fillStyle = 'rgba(28, 36, 54, 0.72)';
+    cityCtx.fillRect(0, y + 17, 256, 4);
     for (let x = 14; x < 240; x += 28) {
-      if (Math.random() > 0.45) {
-        cityCtx.fillStyle =
-          Math.random() > 0.25 ? 'rgba(255, 212, 138, 0.85)' : 'rgba(155, 215, 255, 0.65)';
+      const r = Math.random();
+      if (r > 0.44) {
+        const tint =
+          r > 0.84
+            ? 'rgba(155, 215, 255, 0.68)'
+            : r > 0.62
+              ? 'rgba(255, 214, 142, 0.88)'
+              : 'rgba(244, 178, 92, 0.62)';
+        cityCtx.fillStyle = tint;
         cityCtx.fillRect(x, y, 16, 14);
+        // Subtle window mullion bar
+        cityCtx.fillStyle = 'rgba(12, 16, 26, 0.45)';
+        cityCtx.fillRect(x + 7, y, 2, 14);
       } else {
-        cityCtx.fillStyle = 'rgba(26, 35, 56, 0.9)';
+        cityCtx.fillStyle = 'rgba(22, 30, 48, 0.92)';
         cityCtx.fillRect(x, y, 16, 14);
       }
     }
   }
   const cityWindowGrid = finalizeColorTexture(cityC, 1, 2, aniso);
+
+  // 20b. Procedural Mumbai Twilight & Starry Midnight Sky Dome
+  const [skyC, skyCtx] = makeCanvas(512, 256);
+  const nightSkyG = skyCtx.createLinearGradient(0, 0, 0, 256);
+  nightSkyG.addColorStop(0.0, '#070a17');
+  nightSkyG.addColorStop(0.32, '#10152b');
+  nightSkyG.addColorStop(0.47, '#221c36');
+  nightSkyG.addColorStop(0.55, '#3b242c');
+  nightSkyG.addColorStop(0.64, '#1b1318');
+  nightSkyG.addColorStop(1.0, '#0d0908');
+  skyCtx.fillStyle = nightSkyG;
+  skyCtx.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 160; i++) {
+    const sx = Math.random() * 512;
+    const sy = Math.random() * 112;
+    const alpha = 0.25 + Math.random() * 0.65;
+    const size = Math.random() > 0.86 ? 1.8 : 1.0;
+    skyCtx.fillStyle = Math.random() > 0.8 ? `rgba(255, 232, 195, ${alpha})` : `rgba(218, 232, 255, ${alpha})`;
+    skyCtx.fillRect(sx, sy, size, size);
+  }
+  const nightSky = finalizeColorTexture(skyC, 1, 1, aniso);
+  nightSky.wrapS = THREE.RepeatWrapping;
+  nightSky.wrapT = THREE.ClampToEdgeWrapping;
+
+  // 20c. Procedural Rock Pigeon Plumage Texture (feather scallops + subtle wing-bar tone)
+  const [pgC, pgCtx] = makeCanvas(256, 256);
+  const pgGrad = pgCtx.createLinearGradient(0, 0, 0, 256);
+  pgGrad.addColorStop(0.0, '#8d99a8');
+  pgGrad.addColorStop(0.55, '#768292');
+  pgGrad.addColorStop(1.0, '#5a6574');
+  pgCtx.fillStyle = pgGrad;
+  pgCtx.fillRect(0, 0, 256, 256);
+  for (let row = 0; row < 20; row++) {
+    const py = row * 13;
+    for (let col = 0; col < 16; col++) {
+      const px = col * 16 + (row % 2) * 8;
+      pgCtx.fillStyle = (row + col) % 3 === 0 ? 'rgba(175, 188, 205, 0.22)' : 'rgba(62, 72, 86, 0.20)';
+      pgCtx.beginPath();
+      pgCtx.arc(px, py, 7.5, 0, Math.PI);
+      pgCtx.fill();
+    }
+  }
+  pgCtx.fillStyle = 'rgba(34, 40, 50, 0.55)';
+  pgCtx.fillRect(0, 148, 256, 14);
+  pgCtx.fillRect(0, 174, 256, 11);
+  const pigeonPlumage = finalizeColorTexture(pgC, 1, 1, aniso);
+
+  // 20d. Procedural Pomeranian Double-Coat Fur Texture (Sheru)
+  const [pmC, pmCtx] = makeCanvas(256, 256);
+  const pmGrad = pmCtx.createLinearGradient(0, 0, 0, 256);
+  pmGrad.addColorStop(0.0, '#fff7e8');
+  pmGrad.addColorStop(0.55, '#f6e3c2');
+  pmGrad.addColorStop(1.0, '#e5c697');
+  pmCtx.fillStyle = pmGrad;
+  pmCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 650; i++) {
+    const fx = Math.random() * 256;
+    const fy = Math.random() * 256;
+    const len = 10 + Math.random() * 14;
+    pmCtx.strokeStyle =
+      Math.random() > 0.45 ? 'rgba(255, 252, 244, 0.34)' : 'rgba(216, 178, 128, 0.24)';
+    pmCtx.lineWidth = 1.2 + Math.random() * 1.4;
+    pmCtx.beginPath();
+    pmCtx.moveTo(fx, fy);
+    pmCtx.lineTo(fx + (Math.random() - 0.5) * 4, fy + len);
+    pmCtx.stroke();
+  }
+  const pomFur = finalizeColorTexture(pmC, 1, 1, aniso);
+
+  // 20e. Procedural Silky Cream Calico Coat Texture (Lulza)
+  const [lcC, lcCtx] = makeCanvas(256, 256);
+  lcCtx.fillStyle = '#f8f0e4';
+  lcCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 520; i++) {
+    const fx = Math.random() * 256;
+    const fy = Math.random() * 256;
+    const len = 8 + Math.random() * 12;
+    lcCtx.strokeStyle =
+      Math.random() > 0.4 ? 'rgba(255, 252, 247, 0.32)' : 'rgba(222, 206, 186, 0.22)';
+    lcCtx.lineWidth = 1 + Math.random() * 1.1;
+    lcCtx.beginPath();
+    lcCtx.moveTo(fx, fy);
+    lcCtx.lineTo(fx + (Math.random() - 0.5) * 3, fy + len);
+    lcCtx.stroke();
+  }
+  const calicoFur = finalizeColorTexture(lcC, 1, 1, aniso);
 
   // 21. Porcelain Tile Grout Bump Map (NoColorSpace)
   const [pbC, pbCtx] = makeCanvas(256, 256);
@@ -676,6 +812,198 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   corCtx.stroke();
   const corridorTile = finalizeColorTexture(corC, 5, 5, aniso);
 
+  // 31. Interlocking Indian Courtyard Pavers + Height Bump Map
+  const [pavC, pavCtx] = makeCanvas(512, 512);
+  const [pavBC, pavBCtx] = makeCanvas(512, 512);
+  pavCtx.fillStyle = '#504943';
+  pavCtx.fillRect(0, 0, 512, 512);
+  pavBCtx.fillStyle = '#282828';
+  pavBCtx.fillRect(0, 0, 512, 512);
+  const paverPalette = ['#8c634f', '#9a715c', '#6e6862', '#7e5947', '#a38068'];
+  const pw = 64;
+  const ph = 42;
+  for (let row = 0; row < 13; row++) {
+    const xOff = (row % 2) * (pw * 0.5);
+    for (let col = -1; col < 9; col++) {
+      const px = col * pw + xOff;
+      const py = row * ph;
+      const tone = paverPalette[Math.abs(row * 7 + col * 3) % paverPalette.length];
+      pavCtx.fillStyle = tone;
+      pavCtx.fillRect(px + 3, py + 3, pw - 6, ph - 6);
+      pavCtx.fillStyle = 'rgba(255,245,230,0.08)';
+      pavCtx.fillRect(px + 3, py + 3, pw - 6, 4);
+      pavCtx.fillStyle = 'rgba(0,0,0,0.16)';
+      pavCtx.fillRect(px + 3, py + ph - 7, pw - 6, 4);
+
+      pavBCtx.fillStyle = '#d4d4d4';
+      pavBCtx.fillRect(px + 3, py + 3, pw - 6, ph - 6);
+    }
+  }
+  for (let i = 0; i < 2400; i++) {
+    const sx = Math.random() * 512;
+    const sy = Math.random() * 512;
+    pavCtx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(20,15,12,0.07)';
+    pavCtx.fillRect(sx, sy, 2, 2);
+  }
+  const courtyardPavers = finalizeColorTexture(pavC, 4, 4, aniso);
+  const paversBump = finalizeBumpTexture(pavBC, 4, 4, aniso);
+
+  // 32. Weathered Indian Street Asphalt + Aggregate Bump Map
+  const [aspC, aspCtx] = makeCanvas(512, 512);
+  const [aspBC, aspBCtx] = makeCanvas(512, 512);
+  aspCtx.fillStyle = '#1b1d22';
+  aspCtx.fillRect(0, 0, 512, 512);
+  aspBCtx.fillStyle = '#787878';
+  aspBCtx.fillRect(0, 0, 512, 512);
+  // Subtle dark tar patches & worn tyre tracks
+  aspCtx.fillStyle = 'rgba(12, 13, 17, 0.42)';
+  aspCtx.fillRect(72, 0, 74, 512);
+  aspCtx.fillRect(366, 0, 74, 512);
+  aspCtx.fillStyle = 'rgba(42, 44, 50, 0.35)';
+  aspCtx.beginPath();
+  aspCtx.ellipse(190, 210, 62, 34, 0.25, 0, Math.PI * 2);
+  aspCtx.fill();
+  for (let i = 0; i < 6000; i++) {
+    const ax = Math.random() * 512;
+    const ay = Math.random() * 512;
+    const bright = Math.random() > 0.5;
+    aspCtx.fillStyle = bright ? 'rgba(130, 135, 145, 0.14)' : 'rgba(8, 9, 12, 0.22)';
+    aspCtx.fillRect(ax, ay, 2, 2);
+    aspBCtx.fillStyle = bright ? '#c2c2c2' : '#3a3a3a';
+    aspBCtx.fillRect(ax, ay, 2, 2);
+  }
+  // Hairline tarmac cracks
+  aspCtx.strokeStyle = 'rgba(6, 7, 9, 0.68)';
+  aspCtx.lineWidth = 1.6;
+  for (let c = 0; c < 4; c++) {
+    let cx = 60 + c * 115;
+    let cy = (c * 130) % 512;
+    aspCtx.beginPath();
+    aspCtx.moveTo(cx, cy);
+    for (let s = 0; s < 6; s++) {
+      cx += (Math.random() - 0.5) * 44;
+      cy += 38;
+      aspCtx.lineTo(cx, cy);
+    }
+    aspCtx.stroke();
+  }
+  const streetAsphalt = finalizeColorTexture(aspC, 3, 16, aniso);
+  const asphaltBump = finalizeBumpTexture(aspBC, 3, 16, aniso);
+
+  // 33. Sinusoidal Corrugated Tin Roof Bump Map
+  const [corrugC, corrugCtx] = makeCanvas(256, 64);
+  for (let x = 0; x < 256; x++) {
+    const v = Math.round(128 + 115 * Math.sin((x / 256) * Math.PI * 16));
+    corrugCtx.fillStyle = `rgb(${v},${v},${v})`;
+    corrugCtx.fillRect(x, 0, 1, 64);
+  }
+  const corrugatedMetalBump = finalizeBumpTexture(corrugC, 3, 1, aniso);
+
+  // 34. Society Noticeboard & Entrance Header Texture
+  const [notC, notCtx] = makeCanvas(512, 320);
+  notCtx.fillStyle = '#1d3a2f';
+  notCtx.fillRect(0, 0, 512, 320);
+  notCtx.fillStyle = '#d4aa4d';
+  notCtx.fillRect(0, 0, 512, 58);
+  notCtx.fillStyle = '#18241e';
+  notCtx.font = 'bold 26px sans-serif';
+  notCtx.fillText('GULMOHAR RESIDENCY · WING B', 42, 38);
+  // Pinned society notices
+  const cards: Array<[number, number, number, number, string, string]> = [
+    [26, 78, 140, 102, '#f8f2e4', 'WATER TANK CLEANING'],
+    [186, 78, 140, 102, '#fef08a', 'NO STRAY FEEDING? NO!'],
+    [346, 78, 140, 102, '#e0f2fe', 'LIFT SERVICE SAT 11AM'],
+    [26, 198, 212, 98, '#f8f2e4', 'EMERGENCY: WATCHMAN 9820'],
+    [258, 198, 228, 98, '#fde68a', 'BEWARE: ORANGE CAT 4B'],
+  ];
+  for (const [cx, cy, cw, ch, col, txt] of cards) {
+    notCtx.fillStyle = col;
+    notCtx.fillRect(cx, cy, cw, ch);
+    notCtx.fillStyle = '#b91c1c';
+    notCtx.beginPath();
+    notCtx.arc(cx + cw * 0.5, cy + 10, 5, 0, Math.PI * 2);
+    notCtx.fill();
+    notCtx.fillStyle = '#1e293b';
+    notCtx.font = 'bold 12px sans-serif';
+    notCtx.fillText(txt, cx + 10, cy + 36);
+    notCtx.fillStyle = 'rgba(30,41,59,0.45)';
+    notCtx.fillRect(cx + 10, cy + 50, cw - 24, 4);
+    notCtx.fillRect(cx + 10, cy + 62, cw - 38, 4);
+    notCtx.fillRect(cx + 10, cy + 74, cw - 30, 4);
+  }
+  const societySignboard = finalizeColorTexture(notC, 1, 1, aniso);
+  societySignboard.wrapS = THREE.ClampToEdgeWrapping;
+  societySignboard.wrapT = THREE.ClampToEdgeWrapping;
+
+  // 35. Painted Raju Chai Tapri Signboard
+  const [tapC, tapCtx] = makeCanvas(512, 160);
+  tapCtx.fillStyle = '#0f5c6e';
+  tapCtx.fillRect(0, 0, 512, 160);
+  tapCtx.strokeStyle = '#fbbf24';
+  tapCtx.lineWidth = 8;
+  tapCtx.strokeRect(8, 8, 496, 144);
+  tapCtx.fillStyle = '#fef3c7';
+  tapCtx.font = 'bold 42px sans-serif';
+  tapCtx.fillText('RAJU CHAI TAPRI', 72, 72);
+  tapCtx.fillStyle = '#fbbf24';
+  tapCtx.font = 'bold 21px sans-serif';
+  tapCtx.fillText('MASALA CHAI  ·  BUN MASKA  ·  KULHAD', 46, 118);
+  const tapriBanner = finalizeColorTexture(tapC, 1, 1, aniso);
+  tapriBanner.wrapS = THREE.ClampToEdgeWrapping;
+  tapriBanner.wrapT = THREE.ClampToEdgeWrapping;
+
+  // 36. Numbered Brass Mailboxes (401 - 404)
+  const [mbC, mbCtx] = makeCanvas(512, 256);
+  mbCtx.fillStyle = '#8b6a2b';
+  mbCtx.fillRect(0, 0, 512, 256);
+  const flats = ['401', '402', '403', '404'];
+  for (let i = 0; i < 4; i++) {
+    const mx = 10 + i * 124;
+    mbCtx.fillStyle = '#c9a148';
+    mbCtx.fillRect(mx, 14, 116, 228);
+    mbCtx.strokeStyle = '#4a3511';
+    mbCtx.lineWidth = 4;
+    mbCtx.strokeRect(mx, 14, 116, 228);
+    // Mail slot
+    mbCtx.fillStyle = '#1f1608';
+    mbCtx.fillRect(mx + 18, 40, 80, 14);
+    // Brass plate
+    mbCtx.fillStyle = '#1f2937';
+    mbCtx.fillRect(mx + 24, 96, 68, 42);
+    mbCtx.fillStyle = '#fde68a';
+    mbCtx.font = 'bold 26px sans-serif';
+    mbCtx.fillText(flats[i], mx + 34, 126);
+    // Keyhole
+    mbCtx.fillStyle = '#2e2414';
+    mbCtx.beginPath();
+    mbCtx.arc(mx + 96, 184, 7, 0, Math.PI * 2);
+    mbCtx.fill();
+  }
+  const mailboxPlates = finalizeColorTexture(mbC, 1, 1, aniso);
+  mailboxPlates.wrapS = THREE.ClampToEdgeWrapping;
+  mailboxPlates.wrapT = THREE.ClampToEdgeWrapping;
+
+  // 37. Vehicle MH Number Plates
+  const makePlate = (text: string, bg: string) => {
+    const [pc, pctx] = makeCanvas(256, 64);
+    pctx.fillStyle = bg;
+    pctx.fillRect(0, 0, 256, 64);
+    pctx.strokeStyle = '#111827';
+    pctx.lineWidth = 5;
+    pctx.strokeRect(3, 3, 250, 58);
+    pctx.fillStyle = '#1d4ed8';
+    pctx.fillRect(6, 6, 22, 52);
+    pctx.fillStyle = '#0f172a';
+    pctx.font = 'bold 28px monospace';
+    pctx.fillText(text, 34, 42);
+    const t = finalizeColorTexture(pc, 1, 1, aniso);
+    t.wrapS = THREE.ClampToEdgeWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    return t;
+  };
+  const mhPlateSedan = makePlate('MH 02 DN 4817', '#f8fafc');
+  const mhPlateScooter = makePlate('MH 02 BH 1994', '#f8fafc');
+
   return {
     porcelainTile,
     porcelainBump,
@@ -703,12 +1031,27 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
     tabbyFur,
     brownieFaceFur,
     ruffFur,
+    limbFur,
     furBump,
     furAlphaTuft,
     brownieEye,
     glowHalo,
     cityWindowGrid,
     corridorTile,
+    courtyardPavers,
+    paversBump,
+    streetAsphalt,
+    asphaltBump,
+    corrugatedMetalBump,
+    societySignboard,
+    tapriBanner,
+    mailboxPlates,
+    mhPlateSedan,
+    mhPlateScooter,
+    nightSky,
+    pigeonPlumage,
+    pomFur,
+    calicoFur,
     dispose: () => {
       porcelainTile.dispose();
       porcelainBump.dispose();
@@ -736,12 +1079,27 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
       tabbyFur.dispose();
       brownieFaceFur.dispose();
       ruffFur.dispose();
+      limbFur.dispose();
       furBump.dispose();
       furAlphaTuft.dispose();
       brownieEye.dispose();
       glowHalo.dispose();
       cityWindowGrid.dispose();
+      nightSky.dispose();
+      pigeonPlumage.dispose();
+      pomFur.dispose();
+      calicoFur.dispose();
       corridorTile.dispose();
+      courtyardPavers.dispose();
+      paversBump.dispose();
+      streetAsphalt.dispose();
+      asphaltBump.dispose();
+      corrugatedMetalBump.dispose();
+      societySignboard.dispose();
+      tapriBanner.dispose();
+      mailboxPlates.dispose();
+      mhPlateSedan.dispose();
+      mhPlateScooter.dispose();
     },
   };
 }

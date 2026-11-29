@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+import {
+  buildArticulatedArm,
+  buildArticulatedLeg,
+  buildHumanHead,
+  buildHumanTorso,
+} from './CharacterArt';
 
 const _mLook = new THREE.Vector3();
 
@@ -26,9 +32,11 @@ export class MinuNPC {
   public crushEarned = false;
 
   private readonly bodyGroup = new THREE.Group();
-  private readonly headGroup = new THREE.Group();
-  private readonly armL = new THREE.Group();
-  private readonly armR = new THREE.Group();
+  private readonly headGroup: THREE.Group;
+  private readonly armL: THREE.Group;
+  private readonly armR: THREE.Group;
+  private readonly elbowL: THREE.Group;
+  private readonly elbowR: THREE.Group;
   private readonly hearts: Array<{ mesh: THREE.Mesh; age: number; velY: number; sway: number }> = [];
   private crushPulse = 0;
 
@@ -50,139 +58,148 @@ export class MinuNPC {
       this.root.add(disc);
     }
 
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xc48b69, roughness: 0.68 });
-    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x691826, roughness: 0.38, metalness: 0.14 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xc48b69, roughness: 0.64 });
+    const leatherMat = new THREE.MeshStandardMaterial({
+      color: 0x691826,
+      roughness: 0.36,
+      metalness: 0.16,
+      envMapIntensity: 1.1,
+    });
     const innerTopMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 0.78 });
     const cargoMat = new THREE.MeshStandardMaterial({ color: 0x242933, roughness: 0.85 });
-    const bootMat = new THREE.MeshStandardMaterial({ color: 0x151518, roughness: 0.55 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x151518, roughness: 0.50 });
+    const soleMat = new THREE.MeshStandardMaterial({ color: 0x0d0d10, roughness: 0.82 });
     const hairMat = new THREE.MeshStandardMaterial({ color: 0x191519, roughness: 0.72 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xebc24b, metalness: 0.85, roughness: 0.2 });
-    const shadesMat = new THREE.MeshStandardMaterial({ color: 0x0d0f14, metalness: 0.65, roughness: 0.15 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xebc24b,
+      metalness: 0.86,
+      roughness: 0.2,
+      envMapIntensity: 1.35,
+    });
 
     this.root.add(this.bodyGroup);
 
-    // Legs & Combat Boots (confident wide stance)
-    for (const [lx, rotZ] of [
-      [-0.105, -0.05],
-      [0.105, 0.05],
-    ]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.054, 0.74, 10), cargoMat);
-      leg.position.set(lx, 0.42, 0);
-      leg.rotation.z = rotZ;
-      leg.castShadow = true;
-      this.bodyGroup.add(leg);
+    // Articulated Legs & Combat Boots (confident slight wide biker stance)
+    const lLeg = buildArticulatedLeg({
+      x: -0.098,
+      hipY: 0.80,
+      pantsMat: cargoMat,
+      shoeMat: bootMat,
+      soleMat,
+      shoeStyle: 'boot',
+    });
+    lLeg.root.rotation.z = -0.04;
+    lLeg.joint.rotation.x = 0.06;
+    const rLeg = buildArticulatedLeg({
+      x: 0.098,
+      hipY: 0.80,
+      pantsMat: cargoMat,
+      shoeMat: bootMat,
+      soleMat,
+      shoeStyle: 'boot',
+    });
+    rLeg.root.rotation.z = 0.04;
+    rLeg.joint.rotation.x = 0.06;
+    this.bodyGroup.add(lLeg.root, rLeg.root);
 
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.11, 0.19), bootMat);
-      boot.position.set(lx * 1.15, 0.055, 0.03);
-      boot.castShadow = true;
-      this.bodyGroup.add(boot);
-    }
+    // Inner Cropped Top + Sculpted Leather Biker Jacket + Lapels & Gold Chain
+    const torsoGroup = buildHumanTorso({
+      style: 'biker',
+      topMat: leatherMat,
+      skinMat,
+      collarMat: leatherMat,
+      pantsMat: cargoMat,
+      scaleX: 1.08,
+      scaleZ: 0.74,
+      y: 0.86,
+      hipY: 0.80,
+    });
+    this.bodyGroup.add(torsoGroup);
 
-    // Cropped Leather Biker Jacket + Dark Inner Top + Gold Gangster Chain
-    const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.148, 0.24, 12), innerTopMat);
-    waist.scale.set(1.06, 1.0, 0.74);
-    waist.position.y = 0.88;
-    this.bodyGroup.add(waist);
+    const innerWaist = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.144, 0.18, 14), innerTopMat);
+    innerWaist.scale.set(1.06, 1.0, 0.74);
+    innerWaist.position.y = 0.84;
+    this.bodyGroup.add(innerWaist);
 
-    const jacket = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.145, 0.44, 14), leatherMat);
-    jacket.scale.set(1.12, 1.0, 0.76);
-    jacket.position.y = 1.16;
-    jacket.castShadow = true;
-    this.bodyGroup.add(jacket);
-
-    for (const sx of [-0.075, 0.075]) {
-      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.22, 0.03), leatherMat);
-      lapel.position.set(sx, 1.24, 0.115);
-      lapel.rotation.z = -sx * 2.2;
+    // Sculpted flared biker lapels + silver zip detail
+    const lapelShape = new THREE.Shape();
+    lapelShape.moveTo(0, 0);
+    lapelShape.lineTo(0.052, 0.035);
+    lapelShape.lineTo(0.018, 0.18);
+    lapelShape.lineTo(-0.012, 0.14);
+    lapelShape.closePath();
+    const lapelGeo = new THREE.ExtrudeGeometry(lapelShape, {
+      depth: 0.012,
+      bevelEnabled: true,
+      bevelThickness: 0.003,
+      bevelSize: 0.002,
+      bevelSegments: 1,
+    });
+    for (const sx of [-1, 1]) {
+      const lapel = new THREE.Mesh(lapelGeo, leatherMat);
+      lapel.scale.x = sx;
+      lapel.position.set(sx * 0.032, 1.18, 0.105);
+      lapel.rotation.x = -0.18;
       this.bodyGroup.add(lapel);
     }
 
-    const goldChain = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.011, 6, 16), goldMat);
+    const silverMat = new THREE.MeshStandardMaterial({ color: 0xd5dce4, metalness: 0.86, roughness: 0.22 });
+    const zipLine = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.26, 6), silverMat);
+    zipLine.position.set(0.028, 1.07, 0.118);
+    this.bodyGroup.add(zipLine);
+
+    const goldChain = new THREE.Mesh(new THREE.TorusGeometry(0.084, 0.01, 6, 16), goldMat);
     goldChain.rotation.x = Math.PI / 2 - 0.35;
-    goldChain.position.set(0, 1.32, 0.082);
+    goldChain.position.set(0, 1.33, 0.072);
     this.bodyGroup.add(goldChain);
 
-    const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.008, 10), goldMat);
+    const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.008, 10), goldMat);
     medallion.rotation.x = Math.PI / 2;
-    medallion.position.set(0, 1.25, 0.148);
+    medallion.position.set(0, 1.26, 0.142);
     this.bodyGroup.add(medallion);
 
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.054, 0.1, 10), skinMat);
-    neck.position.y = 1.41;
-    this.bodyGroup.add(neck);
+    // Articulated Arms (swagger pose -> waves fondly when Brownie visits)
+    const lArm = buildArticulatedArm({
+      x: -0.20,
+      shoulderY: 1.35,
+      upperMat: leatherMat,
+      forearmMat: leatherMat,
+      skinMat,
+      wristAccessory: { mat: goldMat, type: 'watch' },
+      isLeft: true,
+    });
+    lArm.root.rotation.set(-0.18, 0, -0.16);
+    lArm.joint.rotation.x = -0.35;
+    const rArm = buildArticulatedArm({
+      x: 0.20,
+      shoulderY: 1.35,
+      upperMat: leatherMat,
+      forearmMat: leatherMat,
+      skinMat,
+      wristAccessory: { mat: goldMat, type: 'bangle' },
+      isLeft: false,
+    });
+    rArm.root.rotation.set(0.08, 0, 0.16);
+    rArm.joint.rotation.x = -0.28;
+    this.armL = lArm.root;
+    this.elbowL = lArm.joint;
+    this.armR = rArm.root;
+    this.elbowR = rArm.joint;
+    this.bodyGroup.add(this.armL, this.armR);
 
-    // Arms (cool swagger pose -> waves/reaches fondly when Brownie visits)
-    for (const [ax, grp, isLeft] of [
-      [-0.205, this.armL, true],
-      [0.205, this.armR, false],
-    ] as Array<[number, THREE.Group, boolean]>) {
-      grp.position.set(ax, 1.33, 0);
-      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.036, 0.42, 10), leatherMat);
-      sleeve.position.y = -0.2;
-      sleeve.castShadow = true;
-      grp.add(sleeve);
-
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), skinMat);
-      hand.position.y = -0.42;
-      grp.add(hand);
-
-      grp.rotation.z = isLeft ? -0.18 : 0.16;
-      grp.rotation.x = isLeft ? -0.25 : 0.1;
-      this.bodyGroup.add(grp);
-    }
-
-    // Head + Jet-Black Bob + Tilted Street Cap + Aviator Shades
-    this.headGroup.position.set(0, 1.54, 0.015);
+    // Sculpted Head + Bob Hair + Street Cap + Aviators + Gold Hoops
+    this.headGroup = buildHumanHead({
+      skinMat,
+      hairMat,
+      accentMat: leatherMat,
+      goldMat,
+      hairStyle: 'street_cap_bob',
+      glasses: 'aviator',
+      lipColor: 0x9e2a3b,
+      earrings: true,
+    });
+    this.headGroup.position.set(0, 1.59, 0.015);
     this.bodyGroup.add(this.headGroup);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 14), skinMat);
-    head.scale.set(0.94, 1.04, 0.96);
-    head.castShadow = true;
-    this.headGroup.add(head);
-
-    const bobHair = new THREE.Mesh(new THREE.SphereGeometry(0.122, 14, 12), hairMat);
-    bobHair.scale.set(1.06, 0.96, 1.06);
-    bobHair.position.set(0, 0.02, -0.022);
-    this.headGroup.add(bobHair);
-
-    for (const sx of [-0.088, 0.088]) {
-      const sideLock = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.09), hairMat);
-      sideLock.position.set(sx, -0.04, 0.02);
-      this.headGroup.add(sideLock);
-      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0035, 6, 12), goldMat);
-      hoop.rotation.y = Math.PI / 2;
-      hoop.position.set(sx * 1.18, -0.025, 0.025);
-      this.headGroup.add(hoop);
-    }
-
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.118, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), leatherMat);
-    cap.position.set(0, 0.03, -0.005);
-    cap.rotation.x = -0.18;
-    cap.rotation.z = 0.12;
-    this.headGroup.add(cap);
-
-    const capVisor = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.015, 0.095), leatherMat);
-    capVisor.position.set(-0.01, 0.056, 0.1);
-    capVisor.rotation.z = 0.12;
-    capVisor.rotation.x = 0.14;
-    this.headGroup.add(capVisor);
-
-    // Aviator Shades + Smirk
-    for (const sx of [-0.035, 0.035]) {
-      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.036, 0.014), shadesMat);
-      lens.position.set(sx, 0.014, 0.105);
-      this.headGroup.add(lens);
-    }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.007, 0.014), goldMat);
-    bridge.position.set(0, 0.022, 0.106);
-    this.headGroup.add(bridge);
-
-    const lips = new THREE.Mesh(
-      new THREE.BoxGeometry(0.034, 0.011, 0.014),
-      new THREE.MeshStandardMaterial({ color: 0x9e2a3b, roughness: 0.4 }),
-    );
-    lips.position.set(0, -0.042, 0.098);
-    this.headGroup.add(lips);
 
     // Pool 4 floating 3D pink crush hearts
     const heartGeo = buildHeartGeometry(0.045);
@@ -257,10 +274,17 @@ export class MinuNPC {
     );
     this.armR.rotation.x = THREE.MathUtils.damp(
       this.armR.rotation.x,
-      this.crushPulse > 0 ? -1.1 + Math.sin(t * 10) * 0.25 : charmed ? -0.55 : 0.1,
+      this.crushPulse > 0 ? -0.78 + Math.sin(t * 10) * 0.22 : charmed ? -0.45 : 0.08,
       9,
       dt,
     );
+    this.elbowR.rotation.x = THREE.MathUtils.damp(
+      this.elbowR.rotation.x,
+      this.crushPulse > 0 ? -0.82 + Math.cos(t * 10) * 0.18 : charmed ? -0.58 : -0.28,
+      9,
+      dt,
+    );
+    this.elbowL.rotation.x = THREE.MathUtils.damp(this.elbowL.rotation.x, -0.35, 9, dt);
 
     // Floating 3D crush hearts animation
     for (const h of this.hearts) {

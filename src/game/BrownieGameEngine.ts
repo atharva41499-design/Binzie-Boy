@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CatAudioEngine } from './audio/CatAudioEngine';
+import { ThirdPersonCamera } from './camera/ThirdPersonCamera';
 import { BrownieCat } from './entities/BrownieCat';
 import { HoomanNPC, type HoomanWaypoint } from './entities/HoomanNPC';
 import { LulzaCatNPC } from './entities/LulzaCatNPC';
 import { MinuNPC } from './entities/MinuNPC';
 import { NeighborNPC } from './entities/NeighborNPC';
 import { WatchmanNPC } from './entities/WatchmanNPC';
+import { PerfMonitor } from './perf/PerfMonitor';
+import { SaveManager } from './state/SaveManager';
 import type {
   BrownieActionState,
   BucketChallenge,
@@ -22,8 +25,6 @@ import { createApartmentTextures, type ApartmentTextures } from './world/texture
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
-const _camGoal = new THREE.Vector3();
-const _camLook = new THREE.Vector3();
 const _colOut = new THREE.Vector3();
 const _npcOut = new THREE.Vector3();
 const _pushDir = new THREE.Vector3();
@@ -84,6 +85,9 @@ function isSoftwareWebGLContext(gl: WebGLRenderingContext | WebGL2RenderingConte
 
 export class BrownieGameEngine {
   public readonly audio = new CatAudioEngine();
+  public readonly saveManager = new SaveManager();
+  private readonly perfMonitor = new PerfMonitor();
+  private readonly cameraController: ThirdPersonCamera;
 
   private readonly container: HTMLElement;
   private readonly renderer: THREE.WebGLRenderer;
@@ -169,6 +173,9 @@ export class BrownieGameEngine {
   private goblinTimer = 0;
   private wallStareTimer = 0;
   private isPurring = false;
+  private lieDownCycleIndex = 0;
+  private idleAutoTimer = 0;
+  private autoIdlePoseActive = false;
   private lastRoom = 'Living Room';
 
   // Option 2 & 4 Dynamic Systems (Elevator, Neighbor Escalation, Secret Hoard, Alley Boss)
@@ -217,25 +224,14 @@ export class BrownieGameEngine {
   private jumpPeak = 0.55;
   private bestJumpPlatform: PlatformSurface | null = null;
 
-  // Camera (Stray-style low hero framing + [V] presets, zero auto-recalibration)
-  private camYaw = Math.PI * 0.78;
-  private camPitch = 0.22;
-  private camDist = 2.05;
-  private smoothedCamDist = 2.05;
-  private smoothedCamLookY = 0.22;
-  private cameraPresetIndex = 0;
-  private readonly cameraPresets: Array<{
-    label: 'Hero Stray' | 'Close Fur' | 'Wide Room';
-    dist: number;
-    pitch: number;
-  }> = [
-    { label: 'Hero Stray', dist: 2.05, pitch: 0.22 },
-    { label: 'Close Fur', dist: 1.32, pitch: 0.14 },
-    { label: 'Wide Room', dist: 3.25, pitch: 0.42 },
-  ];
+  // Camera input tracking (orbit/follow owned by ThirdPersonCamera)
   private draggingOrbit = false;
+  private orbitPointerId: number | null = null;
   private lastPointerX = 0;
   private lastPointerY = 0;
+  private frameMoveX = 0;
+  private frameMoveZ = 0;
+  private frameMoveSpeed = 0;
 
   // Events & stats
   private doorBoltTimer = 24;
@@ -297,10 +293,20 @@ export class BrownieGameEngine {
   private keys = new Set<string>();
   private jumpPressedLatch = false;
   private virtualInput = { moveX: 0, moveY: 0, crouch: false };
+  private readonly fogColorEvening = new THREE.Color(0x161422);
+  private readonly fogColorMidnight = new THREE.Color(0x080b14);
+  private readonly fogColorMonsoon = new THREE.Color(0x18202c);
+  private readonly fogColorScratch = new THREE.Color();
 
   constructor(container: HTMLElement, onHudUpdate: (hud: HudSnapshot) => void) {
     this.container = container;
     this.onHudUpdate = onHudUpdate;
+
+    const savedProfile = this.saveManager.getProfile();
+    this.cameraController = new ThirdPersonCamera(savedProfile.preferences.cameraPresetIndex);
+    for (const id of savedProfile.bucketCompletedIds) {
+      this.bucketMap[id] = true;
+    }
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -309,14 +315,14 @@ export class BrownieGameEngine {
     this.isSoftwareGl = isSoftwareWebGLContext(this.renderer.getContext());
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.10;
+    this.renderer.toneMappingExposure = 1.14;
     const pixelRatio = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5);
     this.renderer.setPixelRatio(pixelRatio);
     const initW = container.clientWidth || window.innerWidth;
     const initH = container.clientHeight || window.innerHeight;
     this.renderer.setSize(initW, initH);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(
@@ -326,14 +332,14 @@ export class BrownieGameEngine {
       110,
     );
 
-    // Warm night skyline backdrop & subtle cozy fog (no cold blue/white wash)
-    this.scene.background = new THREE.Color(0x0c0806);
-    this.scene.fog = new THREE.FogExp2(0x110b07, 0.015);
+    // Mumbai twilight backdrop & atmospheric depth fog
+    this.scene.background = new THREE.Color(0x111220);
+    this.scene.fog = new THREE.FogExp2(0x161422, 0.011);
 
-    // Rich studio environment reflections for porcelain, chrome, brass, glass & glossy feline eyes
+    // Balanced studio environment reflections for porcelain, chrome, brass, glass, vehicles & feline eyes
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.34;
+    this.scene.environmentIntensity = 0.52;
     pmrem.dispose();
 
     // Procedural textures & Apartment World
@@ -350,6 +356,7 @@ export class BrownieGameEngine {
       this.textures.contactShadow,
       this.textures.ruffFur,
       this.textures.furBump,
+      this.textures.limbFur,
     );
     this.brownie.root.position.copy(this.catPos);
     this.scene.add(this.brownie.root);
@@ -420,7 +427,12 @@ export class BrownieGameEngine {
     this.minu = new MinuNPC(this.apartment.minuPos, this.textures.contactShadow);
     this.scene.add(this.minu.root);
 
-    this.lulza = new LulzaCatNPC(this.apartment.lulzaPos, this.textures.contactShadow);
+    this.lulza = new LulzaCatNPC(
+      this.apartment.lulzaPos,
+      this.textures.contactShadow,
+      this.textures.calicoFur,
+      this.textures.furBump,
+    );
     this.scene.add(this.lulza.root);
 
     // Flapping live pigeon mesh shown in Brownie's mouth when caught
@@ -490,6 +502,28 @@ export class BrownieGameEngine {
     this.scene.add(this.rainLines);
 
     this.bindEvents();
+    if (this.perfMonitor.enabled && typeof window !== 'undefined') {
+      (window as unknown as Record<string, unknown>).__BINZIE_QA__ = {
+        teleport: (x: number, y: number, z: number, camYaw?: number, camPitch?: number, camDist?: number) => {
+          this.catPos.set(x, y, z);
+          this.lastSafeCatPos.set(x, y, z);
+          this.catVel.set(0, 0, 0);
+          this.grounded = true;
+          this.brownie.root.position.copy(this.catPos);
+          if (typeof camYaw === 'number') this.cameraController.yaw = camYaw;
+          if (typeof camPitch === 'number') this.cameraController.pitch = camPitch;
+          if (typeof camDist === 'number') this.cameraController.dist = camDist;
+          this.emitHud();
+        },
+        triggerAlarm: () => {
+          this.carAlarmTimer = 6.0;
+        },
+        setMonsoon: (enabled: boolean) => {
+          this.monsoonMode = enabled;
+          this.rainBlend = enabled ? 1 : 0;
+        },
+      };
+    }
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
     }
@@ -515,6 +549,12 @@ export class BrownieGameEngine {
     this.catVel.set(0, 0, 0);
     this.catYaw = Math.PI * 0.85;
     this.actionState = 'idle';
+    this.isPurring = false;
+    this.lieDownCycleIndex = 0;
+    this.idleAutoTimer = 0;
+    this.autoIdlePoseActive = false;
+    this.audio.setPurring(false);
+    this.cameraController.resetForNewGame();
     this.carryingPropId = null;
     this.caughtPigeonActor = null;
     this.caughtPigeonGroup.visible = false;
@@ -550,7 +590,7 @@ export class BrownieGameEngine {
     this.apartment.setElevatorDoorState(4, false);
     this.apartment.setElevatorDoorState(0, false);
 
-    // Reset interactive apartment toys & lights
+    // Reset temporary interactive apartment toys & lights (never erases persistent SaveManager progression/achievements!)
     this.laserActive = false;
     this.laserTimer = 0;
     this.apartment.laserDotMesh.visible = false;
@@ -571,7 +611,11 @@ export class BrownieGameEngine {
     this.apartment.setRoomLightDimmed('study', false);
     this.comboCount = 0;
     this.comboTimer = 0;
+    // Restore persistent bucket achievements so restarting never wipes earned Bucket List milestones
     this.bucketMap = {};
+    for (const id of this.saveManager.getProfile().bucketCompletedIds) {
+      this.bucketMap[id] = true;
+    }
 
     for (const p of this.apartment.pigeons) {
       p.active = true;
@@ -716,10 +760,8 @@ export class BrownieGameEngine {
 
   public cycleCameraPreset() {
     if (this.phase === 'title') return;
-    this.cameraPresetIndex = (this.cameraPresetIndex + 1) % this.cameraPresets.length;
-    const preset = this.cameraPresets[this.cameraPresetIndex];
-    this.camDist = preset.dist;
-    this.camPitch = preset.pitch;
+    this.cameraController.cyclePreset();
+    this.saveManager.updatePreferences({ cameraPresetIndex: this.cameraController.presetIndex });
     this.emitHud();
   }
 
@@ -730,6 +772,7 @@ export class BrownieGameEngine {
 
   public triggerMeow() {
     if (this.phase === 'title' || this.airJailRemaining > 0) return;
+    this.cancelAutonomousIdle();
     this.meowPulse = 1;
     this.stats.meowsSpammed += 1;
     void this.audio.playSlot('demand_meow');
@@ -783,6 +826,7 @@ export class BrownieGameEngine {
 
   public triggerZoomies() {
     if (this.photoMode || this.phase === 'title' || this.phase === 'victory' || this.airJailRemaining > 0) return;
+    this.cancelAutonomousIdle();
     if (this.zoomiesMeter >= 30 && !this.zoomiesActive) {
       this.zoomiesActive = true;
       void this.audio.playSlot('zoomies_yowl');
@@ -792,24 +836,28 @@ export class BrownieGameEngine {
 
   public triggerJump() {
     if (this.photoMode || this.phase === 'title' || this.phase === 'victory') return;
+    this.cancelAutonomousIdle();
     this.tryJump();
   }
 
   public triggerInteract() {
     if (this.photoMode || this.phase === 'title' || this.phase === 'victory') return;
+    this.cancelAutonomousIdle();
     this.tryInteract();
   }
 
   public triggerLoafOrWallStare() {
     if (this.photoMode || this.phase === 'title' || this.phase === 'victory') return;
+    this.cancelAutonomousIdle();
     this.tryLoafOrWallStare();
   }
 
   public triggerKnead() {
     if (this.photoMode || this.phase === 'title' || this.phase === 'victory' || this.airJailRemaining > 0) return;
+    this.cancelAutonomousIdle();
     if (this.actionState === 'knead') {
       this.actionState = 'idle';
-      this.audio.setPurring(false);
+      this.isPurring = false;
     } else {
       this.sitTargetPos = null;
       this.sittingSpotId = null;
@@ -818,9 +866,8 @@ export class BrownieGameEngine {
       this.actionOverrideTimer = 0;
       this.actionState = 'knead';
       this.stats.biscuitsMade += 1;
-      this.audio.setPurring(true);
       void this.audio.playSlot('greeting_trill');
-      this.pushBubble('Brownie', '*kneading fresh cinnamon biscuits*');
+      this.pushBubble('Brownie', '*kneading fresh cinnamon bread*');
       this.registerChaos(20, 'biscuit_baker');
     }
     this.emitHud();
@@ -828,27 +875,94 @@ export class BrownieGameEngine {
 
   public triggerGroom() {
     if (this.photoMode || this.phase === 'title' || this.phase === 'victory' || this.airJailRemaining > 0) return;
+    this.cancelAutonomousIdle();
     if (this.actionOverride === 'groom') {
       this.actionOverride = null;
       this.actionOverrideTimer = 0;
-      this.audio.setPurring(false);
     } else {
       this.sitTargetPos = null;
       this.sittingSpotId = null;
       this.wallStareTimer = 0;
       this.actionOverride = 'groom';
       this.actionOverrideTimer = 4.2;
-      this.audio.setPurring(true);
       void this.audio.playSlot('purr_loop');
       this.pushBubble('Brownie', '*licks fluffy paw & washes ears*');
     }
     this.emitHud();
   }
 
+  public togglePurr() {
+    if (this.photoMode || this.phase === 'title' || this.phase === 'victory' || this.airJailRemaining > 0) return;
+    this.cancelAutonomousIdle();
+    this.isPurring = !this.isPurring;
+    if (this.isPurring) {
+      void this.audio.playSlot('purr_loop');
+      this.pushBubble('Brownie', '*gentle motorboat purr...*');
+    }
+    this.emitHud();
+  }
+
+  public triggerLieDown() {
+    if (this.photoMode || this.phase === 'title' || this.phase === 'victory' || this.airJailRemaining > 0) return;
+    this.cancelAutonomousIdle();
+    this.sitTargetPos = null;
+    this.sittingSpotId = null;
+    this.wallStareTimer = 0;
+    this.actionOverride = null;
+    this.actionOverrideTimer = 0;
+
+    const restCycle: BrownieActionState[] = ['rest_chin', 'sleep_side', 'sprawl', 'sleep_curl'];
+    const currentIdx = restCycle.indexOf(this.actionState);
+    if (currentIdx === restCycle.length - 1) {
+      this.actionState = 'idle';
+      this.lieDownCycleIndex = 0;
+    } else {
+      const nextIdx = currentIdx >= 0 ? currentIdx + 1 : this.lieDownCycleIndex % restCycle.length;
+      const nextPose = restCycle[nextIdx];
+      this.lieDownCycleIndex = (nextIdx + 1) % restCycle.length;
+      this.actionState = nextPose;
+      if (nextPose === 'rest_chin') this.pushBubble('Brownie', '*rests chin softly on paws*');
+      else if (nextPose === 'sleep_side') this.pushBubble('Brownie', '*flops onto warm side... zzz*');
+      else if (nextPose === 'sprawl') this.pushBubble('Brownie', '*full-length orange cat sploot*');
+      else this.pushBubble('Brownie', '*curls into a cozy ginger croissant*');
+    }
+    this.emitHud();
+  }
+
+  public triggerStretchYawn() {
+    if (this.photoMode || this.phase === 'title' || this.phase === 'victory' || this.airJailRemaining > 0) return;
+    this.cancelAutonomousIdle();
+    this.sitTargetPos = null;
+    this.sittingSpotId = null;
+    this.wallStareTimer = 0;
+    this.actionOverride = 'stretch_yawn';
+    this.actionOverrideTimer = 1.95;
+    void this.audio.playSlot('greeting_trill');
+    this.pushBubble('Brownie', '*big biiiig stretch & yawn*');
+    this.emitHud();
+  }
+
+  private cancelAutonomousIdle() {
+    this.idleAutoTimer = 0;
+    if (this.autoIdlePoseActive) {
+      this.autoIdlePoseActive = false;
+      if (this.actionOverride === 'stretch_yawn') {
+        this.actionOverride = null;
+        this.actionOverrideTimer = 0;
+      }
+      if (
+        this.actionState === 'rest_chin' ||
+        this.actionState === 'sleep_side' ||
+        this.actionState === 'sleep_curl'
+      ) {
+        this.actionState = 'idle';
+      }
+    }
+  }
+
   public orbitCamera(deltaX: number, deltaY: number) {
     if (this.phase === 'title') return;
-    this.camYaw -= deltaX * 0.0055;
-    this.camPitch = THREE.MathUtils.clamp(this.camPitch + deltaY * 0.0045, -0.25, 1.05);
+    this.cameraController.applyOrbitDelta(deltaX, deltaY);
   }
 
   private bindEvents() {
@@ -863,6 +977,7 @@ export class BrownieGameEngine {
     canvas.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerUp);
+    window.addEventListener('pointercancel', this.handlePointerUp);
     canvas.addEventListener('wheel', this.handleWheel, { passive: true });
     canvas.addEventListener('webglcontextlost', this.handleContextLost);
     canvas.addEventListener('webglcontextrestored', this.handleContextRestored);
@@ -886,6 +1001,7 @@ export class BrownieGameEngine {
   private handleWindowBlur = () => {
     this.keys.clear();
     this.draggingOrbit = false;
+    this.orbitPointerId = null;
     this.jumpPressedLatch = false;
     this.virtualInput.moveX = 0;
     this.virtualInput.moveY = 0;
@@ -908,8 +1024,9 @@ export class BrownieGameEngine {
 
   private handlePointerDown = (e: PointerEvent) => {
     if (this.phase === 'title') return;
-    if (e.pointerType === 'touch') return;
-    // Smooth drag-to-orbit without jarring iframe pointer-lock cursor traps
+    if (this.orbitPointerId !== null) return;
+    // Supports mouse drag & touch drag fallback cleanly when touch pad is disabled
+    this.orbitPointerId = e.pointerId;
     this.draggingOrbit = true;
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
@@ -918,24 +1035,24 @@ export class BrownieGameEngine {
   private handlePointerMove = (e: PointerEvent) => {
     if (this.phase === 'title') return;
     if (this.pointerLocked) {
-      this.camYaw -= e.movementX * 0.0026;
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0022, -0.1, 1.18);
-    } else if (this.draggingOrbit) {
+      this.cameraController.applyOrbitDelta(e.movementX, e.movementY, 0.0026, 0.0022);
+    } else if (this.draggingOrbit && (this.orbitPointerId === null || e.pointerId === this.orbitPointerId)) {
       const dx = e.clientX - this.lastPointerX;
       const dy = e.clientY - this.lastPointerY;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
-      this.camYaw -= dx * 0.0055;
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0045, -0.1, 1.18);
+      this.cameraController.applyOrbitDelta(dx, dy);
     }
   };
 
-  private handlePointerUp = () => {
+  private handlePointerUp = (e?: PointerEvent) => {
+    if (e && this.orbitPointerId !== null && e.pointerId !== this.orbitPointerId) return;
     this.draggingOrbit = false;
+    this.orbitPointerId = null;
   };
 
   private handleWheel = (e: WheelEvent) => {
-    this.camDist = THREE.MathUtils.clamp(this.camDist + e.deltaY * 0.0018, 1.4, 5.2);
+    this.cameraController.applyZoomDelta(e.deltaY);
   };
 
   private handleKeyDown = (e: KeyboardEvent) => {
@@ -951,27 +1068,27 @@ export class BrownieGameEngine {
 
     if (code === 'Space' && !this.jumpPressedLatch) {
       this.jumpPressedLatch = true;
-      this.tryJump();
+      this.triggerJump();
     } else if (code === 'KeyQ' || code === 'KeyM') {
       this.triggerMeow();
     } else if (code === 'KeyE') {
-      this.tryInteract();
+      this.triggerInteract();
     } else if (code === 'KeyF') {
-      this.tryLoafOrWallStare();
+      this.triggerLoafOrWallStare();
     } else if (code === 'KeyG') {
       this.triggerKnead();
     } else if (code === 'KeyH') {
       this.triggerGroom();
+    } else if (code === 'KeyX') {
+      this.togglePurr();
+    } else if (code === 'KeyZ') {
+      this.triggerLieDown();
     } else if (code === 'KeyR') {
       this.toggleMonsoonMode();
     } else if (code === 'KeyV') {
       this.cycleCameraPreset();
     } else if (code === 'ShiftLeft' || code === 'ShiftRight') {
-      if (this.zoomiesMeter >= 30 && !this.zoomiesActive) {
-        this.zoomiesActive = true;
-        void this.audio.playSlot('zoomies_yowl');
-        this.pushBubble('Brownie', '3 AM ZOOMIES ENGAGED!');
-      }
+      this.triggerZoomies();
     }
   };
 
@@ -1040,8 +1157,22 @@ export class BrownieGameEngine {
     if (!this.photoMode) {
       this.updateSimulation(dt, now * 0.001);
     }
-    this.updateCamera(dt, now * 0.001);
+    this.cameraController.update(this.camera, {
+      dt,
+      timeSec: now * 0.001,
+      phase: this.phase,
+      photoMode: this.photoMode,
+      zoomiesActive: this.zoomiesActive,
+      actionState: this.actionState,
+      catPos: this.catPos,
+      catYaw: this.catYaw,
+      moveX: this.frameMoveX,
+      moveZ: this.frameMoveZ,
+      moveSpeed: this.frameMoveSpeed,
+      walls: this.apartment.wallMeshes,
+    });
     this.renderer.render(this.scene, this.camera);
+    this.perfMonitor.recordFrame(dt, this.renderer, this.apartment.getActivePointLightCount());
 
     this.hudThrottle += dt;
     if (this.hudThrottle >= 0.14) {
@@ -1167,6 +1298,13 @@ export class BrownieGameEngine {
 
     this.rainBlend = THREE.MathUtils.damp(this.rainBlend, this.monsoonMode ? 1 : 0, 3.2, dt);
     if (this.carAlarmTimer > 0) this.carAlarmTimer = Math.max(0, this.carAlarmTimer - dt);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.52, 0.30, this.midnightBlend) * THREE.MathUtils.lerp(1.0, 0.85, this.rainBlend);
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.fogColorScratch.copy(this.fogColorEvening).lerp(this.fogColorMidnight, this.midnightBlend);
+      this.fogColorScratch.lerp(this.fogColorMonsoon, this.rainBlend * 0.65);
+      this.scene.fog.color.copy(this.fogColorScratch);
+      this.scene.fog.density = THREE.MathUtils.lerp(0.011, 0.013, this.midnightBlend) + this.rainBlend * 0.004;
+    }
     this.apartment.setLightingPhase(
       this.midnightBlend,
       timeSec,
@@ -1221,12 +1359,13 @@ export class BrownieGameEngine {
     }
 
     // Sheru Flat 401 Pomeranian excited bounce animation
+    const sheruBaseY = 0.075;
     if (this.sheruBarkTimer > 0) {
       this.sheruBarkTimer = Math.max(0, this.sheruBarkTimer - dt);
-      this.apartment.sheruGroup.position.y = Math.abs(Math.sin(timeSec * 16)) * 0.12;
+      this.apartment.sheruGroup.position.y = sheruBaseY + Math.abs(Math.sin(timeSec * 16)) * 0.12;
       this.apartment.sheruGroup.rotation.z = Math.sin(timeSec * 24) * 0.1;
     } else {
-      this.apartment.sheruGroup.position.y = THREE.MathUtils.damp(this.apartment.sheruGroup.position.y, 0, 10, dt);
+      this.apartment.sheruGroup.position.y = THREE.MathUtils.damp(this.apartment.sheruGroup.position.y, sheruBaseY, 10, dt);
       this.apartment.sheruGroup.rotation.z = THREE.MathUtils.damp(this.apartment.sheruGroup.rotation.z, 0, 10, dt);
     }
 
@@ -1462,12 +1601,14 @@ export class BrownieGameEngine {
       }
     }
 
-    // Action override timer (groom / scratch / drink / pounce_attack)
+    // Action override timer (groom / scratch / drink / pounce_attack / stretch_yawn)
     if (this.actionOverrideTimer > 0) {
       this.actionOverrideTimer -= dt;
       if (this.actionOverrideTimer <= 0) {
+        if (this.actionOverride === 'stretch_yawn' && this.autoIdlePoseActive) {
+          this.actionState = 'rest_chin';
+        }
         this.actionOverride = null;
-        this.audio.setPurring(false);
       }
     }
 
@@ -1598,25 +1739,38 @@ export class BrownieGameEngine {
       1,
     );
 
-    if (this.keys.has('BracketLeft') || this.keys.has('KeyJ')) this.camYaw += dt * 2.1;
-    if (this.keys.has('BracketRight') || this.keys.has('KeyL')) this.camYaw -= dt * 2.1;
-    if (Math.abs(gp.lookX) > 0.05) this.camYaw -= gp.lookX * dt * 2.2;
-    if (Math.abs(gp.lookY) > 0.05) this.camPitch = THREE.MathUtils.clamp(this.camPitch + gp.lookY * dt * 1.6, -0.1, 1.18);
-    if (gp.jump) this.tryJump();
+    const yawLeft = this.keys.has('BracketLeft') || this.keys.has('KeyJ');
+    const yawRight = this.keys.has('BracketRight') || this.keys.has('KeyL');
+    if (yawLeft) this.cameraController.applyContinuousOrbit(dt * 2.1, 0);
+    if (yawRight) this.cameraController.applyContinuousOrbit(-dt * 2.1, 0);
+    if (Math.abs(gp.lookX) > 0.05 || Math.abs(gp.lookY) > 0.05) {
+      this.cameraController.applyContinuousOrbit(-gp.lookX * dt * 2.2, gp.lookY * dt * 1.6);
+    }
+    if (gp.jump) this.triggerJump();
     if (gp.meow) this.triggerMeow();
-    if (gp.interact) this.tryInteract();
+    if (gp.interact) this.triggerInteract();
 
     const moveLen = Math.hypot(moveX, moveZ);
     const crouching = this.keys.has('KeyC') || gp.crouch || this.virtualInput.crouch;
+    this.frameMoveX = moveX;
+    this.frameMoveZ = moveZ;
 
-    // Cancel sit/loaf/knead/wall-stare/groom/scratch/drink when moving
+    if (moveLen > 0.08 || crouching) {
+      this.cancelAutonomousIdle();
+    }
+
+    // Cancel sit/loaf/knead/resting/wall-stare/groom/scratch/drink immediately when moving
+    const isRestingPose =
+      this.actionState === 'loaf' ||
+      this.actionState === 'knead' ||
+      this.actionState === 'rest_chin' ||
+      this.actionState === 'sleep_side' ||
+      this.actionState === 'sprawl' ||
+      this.actionState === 'sleep_curl' ||
+      this.actionState === 'stretch_yawn';
     if (
       moveLen > 0.12 &&
-      (this.sitTargetPos ||
-        this.wallStareTimer > 0 ||
-        this.actionOverride ||
-        this.actionState === 'loaf' ||
-        this.actionState === 'knead')
+      (this.sitTargetPos || this.wallStareTimer > 0 || this.actionOverride || isRestingPose)
     ) {
       this.sitTargetPos = null;
       this.sittingSpotId = null;
@@ -1625,10 +1779,9 @@ export class BrownieGameEngine {
         this.actionOverride = null;
         this.actionOverrideTimer = 0;
       }
-      if (this.actionState === 'knead' || this.actionState === 'loaf') {
+      if (isRestingPose) {
         this.actionState = 'idle';
       }
-      this.audio.setPurring(false);
       const baseHere = this.getFloorBaseY(this.catPos.x, this.catPos.z, this.catPos.y + 0.12);
       if (this.catPos.y > baseHere + 0.1 && !this.getSurfaceUnder(this.catPos.x, this.catPos.z, this.catPos.y + 0.12)) {
         this.catPos.y = baseHere;
@@ -1636,6 +1789,7 @@ export class BrownieGameEngine {
     }
 
     if (this.sitTargetPos) {
+      this.frameMoveSpeed = 0;
       this.catPos.lerp(this.sitTargetPos, 1 - Math.exp(-12 * dt));
       this.audio.setPurring(true);
       this.sitTimer += dt;
@@ -1644,6 +1798,7 @@ export class BrownieGameEngine {
     }
 
     if (this.wallStareTimer > 0) {
+      this.frameMoveSpeed = 0;
       this.wallStareTimer -= dt;
       this.actionState = 'wall_stare';
       this.syncBrownieAndWorld(dt, 0);
@@ -1660,6 +1815,7 @@ export class BrownieGameEngine {
 
     // Jump Arc motion (Ledge-reading jump with continuous wall clamping)
     if (this.jumpArcActive) {
+      this.frameMoveSpeed = 2.5;
       this.jumpT += dt / this.jumpDuration;
       if (this.jumpT >= 1) {
         this.jumpArcActive = false;
@@ -1683,7 +1839,7 @@ export class BrownieGameEngine {
       return;
     }
 
-    // Normal Ground / Air Movement
+    // Normal Ground / Air Movement (camera-relative via cameraController.yaw)
     const catnipBoost = this.catnipRemaining > 0 ? 1.38 : 1.0;
     const baseSpeed = (this.zoomiesActive ? 4.35 : crouching ? 1.15 : 2.35) * catnipBoost;
     let currentSpeed = 0;
@@ -1691,10 +1847,11 @@ export class BrownieGameEngine {
     if (moveLen > 0.08) {
       const nX = moveX / Math.max(1, moveLen);
       const nZ = moveZ / Math.max(1, moveLen);
-      const forwardX = -Math.sin(this.camYaw);
-      const forwardZ = -Math.cos(this.camYaw);
-      const rightX = Math.cos(this.camYaw);
-      const rightZ = -Math.sin(this.camYaw);
+      const camYaw = this.cameraController.yaw;
+      const forwardX = -Math.sin(camYaw);
+      const forwardZ = -Math.cos(camYaw);
+      const rightX = Math.cos(camYaw);
+      const rightZ = -Math.sin(camYaw);
 
       const worldDirX = forwardX * nZ + rightX * nX;
       const worldDirZ = forwardZ * nZ + rightZ * nX;
@@ -1715,6 +1872,7 @@ export class BrownieGameEngine {
       this.catPos.z = nextPos.z;
       this.lastSafeCatPos.copy(this.catPos);
     }
+    this.frameMoveSpeed = currentSpeed;
 
     // Vertical gravity & elevation-aware platform grounding
     const baseFloorY = this.getFloorBaseY(this.catPos.x, this.catPos.z, this.catPos.y + 0.25);
@@ -1737,7 +1895,15 @@ export class BrownieGameEngine {
       this.catPos.y = groundY;
     }
 
-    // Determine Brownie action state
+    // Determine Brownie action state + gentle non-intrusive idle autonomy (after 12s+ idle, 1-frame cancel)
+    const stationaryResting =
+      this.actionState === 'loaf' ||
+      this.actionState === 'knead' ||
+      this.actionState === 'rest_chin' ||
+      this.actionState === 'sleep_side' ||
+      this.actionState === 'sprawl' ||
+      this.actionState === 'sleep_curl';
+
     if (this.actionOverride) {
       this.actionState = this.actionOverride;
     } else if (!this.grounded) {
@@ -1757,12 +1923,24 @@ export class BrownieGameEngine {
       if (currentSpeed > 3.2) this.actionState = 'zoomies';
       else if (currentSpeed > 1.7) this.actionState = 'trot';
       else if (currentSpeed > 0.1) this.actionState = 'walk';
-      else if (this.actionState !== 'loaf' && this.actionState !== 'knead') this.actionState = 'idle';
+      else if (!stationaryResting) {
+        this.actionState = 'idle';
+        this.idleAutoTimer += dt;
+        if (this.idleAutoTimer >= 12.0 && !this.autoIdlePoseActive) {
+          this.autoIdlePoseActive = true;
+          this.actionOverride = 'stretch_yawn';
+          this.actionOverrideTimer = 1.9;
+          this.actionState = 'stretch_yawn';
+        }
+      }
     }
 
-    this.audio.setPurring(
-      this.actionState === 'loaf' || this.actionState === 'knead' || this.actionState === 'groom',
-    );
+    const activePurring =
+      this.isPurring ||
+      this.actionState === 'loaf' ||
+      this.actionState === 'knead' ||
+      this.actionState === 'groom';
+    this.audio.setPurring(activePurring);
 
     // Update Best Ledge Jump Target
     this.bestJumpPlatform = this.findJumpTarget(crouching ? 1.65 : 1.15);
@@ -1805,11 +1983,12 @@ export class BrownieGameEngine {
         this.isPurring ||
         this.actionState === 'loaf' ||
         this.actionState === 'sit_in' ||
-        this.actionState === 'knead',
+        this.actionState === 'knead' ||
+        this.actionState === 'groom',
       isCatnip: this.catnipRemaining > 0,
       meowPulse: this.meowPulse,
       pounceCharge: this.pounceCharge,
-      lookPitch: this.camPitch,
+      lookPitch: this.cameraController.pitch,
     });
 
     // Live Pigeon flapping in mouth
@@ -1924,6 +2103,7 @@ export class BrownieGameEngine {
             this.heist.paperBallRescued = true;
           }
           this.phase = 'victory';
+          this.saveManager.recordRunOutcome(this.stats.chaosScore, this.stats.elapsedSeconds, true);
           if (document.pointerLockElement) document.exitPointerLock();
           this.audio.playLootPickup();
           void this.audio.playSlot('purr_loop');
@@ -2881,13 +3061,13 @@ export class BrownieGameEngine {
     }
     if (bucketId) {
       this.bucketMap[bucketId] = true;
+      this.saveManager.recordBucketChallenges(this.bucketMap);
     }
   }
 
   private tryLoafOrWallStare() {
     if (this.actionState === 'loaf') {
       this.actionState = 'idle';
-      this.audio.setPurring(false);
       return;
     }
     // Check if facing very close to a wall -> 1-Braincell Wall Stare!
@@ -3219,164 +3399,7 @@ export class BrownieGameEngine {
     return out.set(curX, to.y, curZ);
   }
 
-  private segmentIntersectsBox(
-    ax: number,
-    ay: number,
-    az: number,
-    bx: number,
-    by: number,
-    bz: number,
-    minX: number,
-    maxX: number,
-    minY: number,
-    maxY: number,
-    minZ: number,
-    maxZ: number,
-  ): boolean {
-    let tmin = 0.04;
-    let tmax = 0.98;
-    const dx = bx - ax;
-    const dy = by - ay;
-    const dz = bz - az;
-
-    if (Math.abs(dx) < 1e-6) {
-      if (ax < minX || ax > maxX) return false;
-    } else {
-      const inv = 1 / dx;
-      let t1 = (minX - ax) * inv;
-      let t2 = (maxX - ax) * inv;
-      if (t1 > t2) {
-        const tmp = t1;
-        t1 = t2;
-        t2 = tmp;
-      }
-      tmin = Math.max(tmin, t1);
-      tmax = Math.min(tmax, t2);
-      if (tmin > tmax) return false;
-    }
-
-    if (Math.abs(dy) < 1e-6) {
-      if (ay < minY || ay > maxY) return false;
-    } else {
-      const inv = 1 / dy;
-      let t1 = (minY - ay) * inv;
-      let t2 = (maxY - ay) * inv;
-      if (t1 > t2) {
-        const tmp = t1;
-        t1 = t2;
-        t2 = tmp;
-      }
-      tmin = Math.max(tmin, t1);
-      tmax = Math.min(tmax, t2);
-      if (tmin > tmax) return false;
-    }
-
-    if (Math.abs(dz) < 1e-6) {
-      if (az < minZ || az > maxZ) return false;
-    } else {
-      const inv = 1 / dz;
-      let t1 = (minZ - az) * inv;
-      let t2 = (maxZ - az) * inv;
-      if (t1 > t2) {
-        const tmp = t1;
-        t1 = t2;
-        t2 = tmp;
-      }
-      tmin = Math.max(tmin, t1);
-      tmax = Math.min(tmax, t2);
-      if (tmin > tmax) return false;
-    }
-
-    return tmax >= tmin;
-  }
-
-  private updateCamera(dt: number, timeSec: number) {
-    if (this.phase === 'title') {
-      // Hero 3/4 portrait orbit showcasing Brownie's cute eyes & warm golden-ginger coat
-      const ang = Math.PI * 0.24 + Math.sin(timeSec * 0.34) * 0.42;
-      _camGoal.set(-0.85 + Math.sin(ang) * 0.96, 0.39, -0.82 + Math.cos(ang) * 0.96);
-      _camLook.set(-0.85, 0.23, -0.80);
-      this.camera.position.lerp(_camGoal, 1 - Math.exp(-3.5 * dt));
-      this.camera.lookAt(_camLook);
-      return;
-    }
-
-    const targetFov = this.zoomiesActive ? 60 : 52;
-    if (Math.abs(this.camera.fov - targetFov) > 0.1) {
-      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 7, dt);
-      this.camera.updateProjectionMatrix();
-    }
-
-    const targetLookHeight =
-      this.actionState === 'crouch' || this.actionState === 'peek' || this.actionState === 'loaf'
-        ? 0.16
-        : this.actionState === 'jump'
-          ? 0.28
-          : 0.22;
-    this.smoothedCamLookY = THREE.MathUtils.damp(this.smoothedCamLookY, targetLookHeight, 10, dt);
-    this.smoothedCamDist = THREE.MathUtils.damp(this.smoothedCamDist, this.camDist, 10, dt);
-    _camLook.set(this.catPos.x, this.catPos.y + this.smoothedCamLookY, this.catPos.z);
-
-    // Elevation-aware camera vertical ceiling bounds
-    const inGroundLobby = this.catPos.y < -6.0 && this.catPos.x >= -10.5;
-    const onFloor4Outdoors =
-      this.catPos.y < 2.6 &&
-      ((this.catPos.x > 3.2 && this.catPos.z > -2.6) ||
-        (this.catPos.x < -11.4 && this.catPos.z < -2.6) ||
-        (this.catPos.x < -8.6 && this.catPos.z >= -2.6) ||
-        (this.catPos.z > 10.6 && this.catPos.x < -1.8));
-    const onRooftop = this.catPos.y >= 2.6;
-    const minCamY = this.catPos.y < -6.0 ? -11.2 : onRooftop ? Math.max(0.28, _camLook.y - 0.65) : 0.28;
-    const maxCamY = inGroundLobby
-      ? -8.55
-      : this.catPos.y < -6.0
-        ? -5.2
-        : onFloor4Outdoors || onRooftop
-          ? _camLook.y + 3.6
-          : 2.94;
-
-    // Strictly respect player's orbit yaw/pitch/distance — zero self-calibration, zero corner wall zoom-in!
-    const horiz = Math.cos(this.camPitch) * this.smoothedCamDist;
-    const vert = Math.sin(this.camPitch) * this.smoothedCamDist;
-    _camGoal.set(
-      _camLook.x + Math.sin(this.camYaw) * horiz,
-      THREE.MathUtils.clamp(_camLook.y + vert, minCamY, maxCamY),
-      _camLook.z + Math.cos(this.camYaw) * horiz,
-    );
-
-    this.camera.position.lerp(_camGoal, 1 - Math.exp(-14 * dt));
-    this.camera.lookAt(_camLook);
-
-    // Architectural Cutaway: any wall slab sitting directly between Camera & Brownie fades cleanly to translucent
-    const camPos = this.camera.position;
-    const walls = this.apartment.wallMeshes;
-    for (let i = 0; i < walls.length; i++) {
-      const w = walls[i];
-      const blocksView = this.segmentIntersectsBox(
-        _camLook.x,
-        _camLook.y,
-        _camLook.z,
-        camPos.x,
-        camPos.y,
-        camPos.z,
-        w.minX - 0.1,
-        w.maxX + 0.1,
-        w.minY,
-        w.maxY,
-        w.minZ - 0.1,
-        w.maxZ + 0.1,
-      );
-      const targetOpacity = blocksView ? 0.14 : 1.0;
-      const nextOpacity = THREE.MathUtils.damp(w.mat.opacity, targetOpacity, 12, dt);
-      w.mat.opacity = nextOpacity;
-      const shouldBeTransparent = nextOpacity < 0.985;
-      if (w.mat.transparent !== shouldBeTransparent) {
-        w.mat.transparent = shouldBeTransparent;
-        w.mat.depthWrite = !shouldBeTransparent;
-        w.mat.needsUpdate = true;
-      }
-    }
-  }
+  // Camera & wall cutaway raycasts handled by ThirdPersonCamera
 
   private readGamepad() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -3529,6 +3552,12 @@ export class BrownieGameEngine {
       comboCount: this.comboCount,
       comboTimer: Math.ceil(this.comboTimer),
       actionState: this.actionState,
+      isPurring:
+        this.isPurring ||
+        this.actionState === 'loaf' ||
+        this.actionState === 'knead' ||
+        this.actionState === 'groom' ||
+        this.actionState === 'sit_in',
       carryingItem: carryingLabel,
       interactPrompt: this.computeInteractPrompt(),
       jumpTargetLabel: this.bestJumpPlatform ? `[Space] Leap → ${this.bestJumpPlatform.label}` : null,
@@ -3552,7 +3581,7 @@ export class BrownieGameEngine {
       bubbles: [...this.bubbles],
       pointerLocked: this.pointerLocked,
       photoMode: this.photoMode,
-      cameraPreset: this.cameraPresets[this.cameraPresetIndex].label,
+      cameraPreset: this.cameraController.getPresetLabel(),
       airJailRemaining: Math.ceil(this.airJailRemaining),
     });
   }
@@ -3571,6 +3600,7 @@ export class BrownieGameEngine {
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handlePointerUp);
     this.renderer.domElement.removeEventListener('wheel', this.handleWheel);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);

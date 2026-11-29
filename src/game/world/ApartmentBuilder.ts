@@ -1,5 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ApartmentTextures } from './textures';
+import { buildGroundFloor } from './ground/GroundFloorBuilder';
+import { buildGoldfishActor, buildSculptedPigeon, buildSheruPomeranian } from '../entities/AnimalBuilders';
 
 export interface BoxCollider {
   minX: number;
@@ -98,7 +101,9 @@ export interface PigeonActor {
 
 export interface WallMeshRecord {
   mesh: THREE.Mesh;
-  mat: THREE.MeshStandardMaterial;
+  opaqueMat: THREE.MeshStandardMaterial;
+  cutawayMat: THREE.MeshStandardMaterial;
+  opacity: number;
   minX: number;
   maxX: number;
   minZ: number;
@@ -211,6 +216,7 @@ export interface BuiltApartment {
     focusX?: number,
     focusZ?: number,
   ) => void;
+  getActivePointLightCount: () => number;
   getRoomNameAt: (x: number, z: number, y?: number) => string;
 }
 
@@ -292,31 +298,39 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   const walnutMat = new THREE.MeshStandardMaterial({
     map: tex.walnutWood,
     bumpMap: tex.walnutBump,
-    bumpScale: 0.005,
-    roughness: 0.44,
+    bumpScale: 0.008,
+    roughness: 0.42,
     metalness: 0.04,
+    envMapIntensity: 0.88,
   });
-  const blackGraniteMat = new THREE.MeshStandardMaterial({ color: 0x181a20, roughness: 0.2, metalness: 0.16 });
+  const blackGraniteMat = new THREE.MeshStandardMaterial({
+    color: 0x181a20,
+    roughness: 0.18,
+    metalness: 0.18,
+    envMapIntensity: 1.25,
+  });
   const porcelainFloorMat = new THREE.MeshStandardMaterial({
     map: tex.porcelainTile,
     bumpMap: tex.porcelainBump,
-    bumpScale: 0.007,
+    bumpScale: 0.009,
     roughness: 0.14,
     metalness: 0.08,
+    envMapIntensity: 1.28,
   });
   const balconyFloorMat = new THREE.MeshStandardMaterial({ map: tex.balconyTile, roughness: 0.68 });
-  const bathTileMat = new THREE.MeshStandardMaterial({ map: tex.bathroomTile, roughness: 0.34 });
-  const subwayTileMat = new THREE.MeshStandardMaterial({ map: tex.subwayTile, roughness: 0.28 });
-  const mosaicTileMat = new THREE.MeshStandardMaterial({ map: tex.blackMosaicTile, roughness: 0.3 });
+  const bathTileMat = new THREE.MeshStandardMaterial({ map: tex.bathroomTile, roughness: 0.34, envMapIntensity: 1.05 });
+  const subwayTileMat = new THREE.MeshStandardMaterial({ map: tex.subwayTile, roughness: 0.28, envMapIntensity: 1.1 });
+  const mosaicTileMat = new THREE.MeshStandardMaterial({ map: tex.blackMosaicTile, roughness: 0.3, envMapIntensity: 1.05 });
   const whiteTrimMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.52 });
-  const ceramicWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.22, metalness: 0.04 });
+  const ceramicWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.22, metalness: 0.04, envMapIntensity: 1.15 });
   const mustardMat = new THREE.MeshStandardMaterial({
     map: tex.mustardFabric,
     bumpMap: tex.fabricBump,
-    bumpScale: 0.009,
+    bumpScale: 0.013,
     roughness: 0.9,
+    envMapIntensity: 0.45,
   });
-  const burgundyMat = new THREE.MeshStandardMaterial({ map: tex.burgundyLeather, roughness: 0.44 });
+  const burgundyMat = new THREE.MeshStandardMaterial({ map: tex.burgundyLeather, roughness: 0.42, envMapIntensity: 0.9 });
   const beigeCurtainMat = new THREE.MeshStandardMaterial({ color: 0xc8b7a0, roughness: 0.92, side: THREE.DoubleSide });
   const orangeCurtainMat = new THREE.MeshStandardMaterial({
     map: tex.orangeStripedCurtain,
@@ -332,10 +346,20 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   const vineLeafMat = new THREE.MeshStandardMaterial({ color: 0x336634, roughness: 0.7, side: THREE.DoubleSide });
   const marigoldOrangeMat = new THREE.MeshStandardMaterial({ color: 0xeb6e18, roughness: 0.82 });
   const marigoldYellowMat = new THREE.MeshStandardMaterial({ color: 0xf4b622, roughness: 0.82 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd9dee3, metalness: 0.88, roughness: 0.18 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xc9a148, metalness: 0.72, roughness: 0.28 });
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xd9dee3,
+    metalness: 0.88,
+    roughness: 0.16,
+    envMapIntensity: 1.45,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xc9a148,
+    metalness: 0.74,
+    roughness: 0.26,
+    envMapIntensity: 1.35,
+  });
   const terracottaMat = new THREE.MeshStandardMaterial({ map: tex.terracottaPot, roughness: 0.72 });
-  const sageMetalMat = new THREE.MeshStandardMaterial({ color: 0x627766, roughness: 0.52, metalness: 0.26 });
+  const sageMetalMat = new THREE.MeshStandardMaterial({ color: 0x627766, roughness: 0.48, metalness: 0.28, envMapIntensity: 1.1 });
 
   // Helpers
   const addWall = (
@@ -352,16 +376,18 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     const dx = x2 - x1;
     const dz = z2 - z1;
     const len = Math.hypot(dx, dz);
-    // Per-wall material instance so camera cutaway can fade blocking walls individually
-    const wallMat =
-      mat instanceof THREE.MeshStandardMaterial
-        ? mat.clone()
-        : new THREE.MeshStandardMaterial({ color: 0xefe8dc, roughness: 0.9 });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, height, thickness), wallMat);
+    // Share base opaque material across non-faded walls; swap to pre-compiled cutawayMat when blocking view (zero runtime needsUpdate)
+    const opaqueMat = mat instanceof THREE.MeshStandardMaterial ? mat : wallCreamMat;
+    const cutawayMat = opaqueMat.clone();
+    cutawayMat.transparent = true;
+    cutawayMat.depthWrite = false;
+    cutawayMat.opacity = 1.0;
+
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, height, thickness), opaqueMat);
     mesh.position.set((x1 + x2) / 2, baseY + height / 2, (z1 + z2) / 2);
     mesh.rotation.y = -Math.atan2(dz, dx);
     mesh.receiveShadow = true;
-    mesh.castShadow = true;
+    mesh.castShadow = height >= 1.2;
     group.add(mesh);
 
     const half = thickness * 0.52;
@@ -372,7 +398,9 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
 
     wallMeshes.push({
       mesh,
-      mat: wallMat,
+      opaqueMat,
+      cutawayMat,
+      opacity: 1.0,
       minX,
       maxX,
       minZ,
@@ -408,7 +436,7 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   ) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(cx, cy, cz);
-    mesh.castShadow = true;
+    mesh.castShadow = w * h * d >= 0.025 && Math.max(w, h, d) >= 0.25;
     mesh.receiveShadow = true;
     group.add(mesh);
     if (opts?.collide) {
@@ -510,18 +538,33 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     ceilingFans.push(fan);
   };
 
+  const marigoldOrangeMatrices: THREE.Matrix4[] = [];
+  const marigoldYellowMatrices: THREE.Matrix4[] = [];
+  const _marigoldDummy = new THREE.Object3D();
+
   const addMarigoldGarland = (x: number, yTop: number, z: number, height: number, colorMat: THREE.Material) => {
-    const garland = new THREE.Group();
-    garland.position.set(x, yTop, z);
+    const targetList = colorMat === marigoldOrangeMat ? marigoldOrangeMatrices : marigoldYellowMatrices;
     const count = Math.floor(height / 0.1);
+    const scaleRatio = 0.056 / 0.068;
     for (let i = 0; i < count; i++) {
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.056, 0), colorMat);
-      puff.position.y = -i * 0.1;
-      puff.rotation.y = i * 0.6;
-      garland.add(puff);
+      _marigoldDummy.position.set(x, yTop - i * 0.1, z);
+      _marigoldDummy.rotation.set(0, i * 0.6, 0);
+      _marigoldDummy.scale.setScalar(scaleRatio);
+      _marigoldDummy.updateMatrix();
+      targetList.push(_marigoldDummy.matrix.clone());
     }
-    group.add(garland);
   };
+
+  const sharedSoilMat = new THREE.MeshStandardMaterial({ color: 0x2b1e15, roughness: 0.95 });
+  const sharedRedFlowerMat = new THREE.MeshStandardMaterial({
+    color: 0xb92228,
+    roughness: 0.65,
+    side: THREE.DoubleSide,
+  });
+  const sharedStalkGeo = new THREE.CylinderGeometry(0.008, 0.011, 0.26, 5);
+  const sharedBladeGeo = new THREE.CircleGeometry(0.18, 7);
+  const _plantDummy = new THREE.Object3D();
+  const _plantStemDummy = new THREE.Object3D();
 
   const addPlant = (x: number, y: number, z: number, scale = 1, redFlowers = false, stumpPot = false) => {
     const plant = new THREE.Group();
@@ -537,40 +580,56 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
 
     const soil = new THREE.Mesh(
       new THREE.CylinderGeometry(0.145 * scale, 0.145 * scale, 0.02, 10),
-      new THREE.MeshStandardMaterial({ color: 0x2b1e15, roughness: 0.95 }),
+      sharedSoilMat,
     );
     soil.position.y = 0.31 * scale;
     plant.add(soil);
 
     const leafCount = 10;
+    const stalkInst = new THREE.InstancedMesh(sharedStalkGeo, plantLeafMat, leafCount);
+    const greenCount = redFlowers ? 5 : leafCount;
+    const greenBladeInst = new THREE.InstancedMesh(sharedBladeGeo, plantLeafMat, greenCount);
+    const redBladeInst = redFlowers ? new THREE.InstancedMesh(sharedBladeGeo, sharedRedFlowerMat, 5) : null;
+
+    let greenIdx = 0;
+    let redIdx = 0;
     for (let i = 0; i < leafCount; i++) {
       const ang = (i / leafCount) * Math.PI * 2 + i * 0.32;
-      const stem = new THREE.Group();
-      stem.position.y = 0.28 * scale;
-      stem.rotation.y = ang;
-      stem.rotation.x = 0.34 + (i % 3) * 0.22;
+      _plantStemDummy.position.set(0, 0.28 * scale, 0);
+      _plantStemDummy.rotation.set(0.34 + (i % 3) * 0.22, ang, 0);
+      _plantStemDummy.scale.setScalar(1);
+      _plantStemDummy.updateMatrix();
 
-      const stalk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.008 * scale, 0.011 * scale, 0.26 * scale, 5),
-        plantLeafMat,
-      );
-      stalk.position.set(0, 0.12 * scale, 0.06 * scale);
-      stalk.rotation.x = 0.45;
-      stem.add(stalk);
+      _plantDummy.position.set(0, 0.12 * scale, 0.06 * scale);
+      _plantDummy.rotation.set(0.45, 0, 0);
+      _plantDummy.scale.setScalar(scale);
+      _plantDummy.updateMatrix();
+      _plantDummy.matrix.premultiply(_plantStemDummy.matrix);
+      stalkInst.setMatrixAt(i, _plantDummy.matrix);
 
-      const blade = new THREE.Mesh(
-        new THREE.CircleGeometry(0.18 * scale, 7),
-        redFlowers && i % 2 === 0
-          ? new THREE.MeshStandardMaterial({ color: 0xb92228, roughness: 0.65, side: THREE.DoubleSide })
-          : plantLeafMat,
-      );
-      blade.scale.set(0.75, 1.38, 1);
-      blade.position.set(0, 0.26 * scale, 0.14 * scale);
-      blade.rotation.x = -0.7;
-      blade.castShadow = true;
-      stem.add(blade);
-      plant.add(stem);
+      _plantDummy.position.set(0, 0.26 * scale, 0.14 * scale);
+      _plantDummy.rotation.set(-0.7, 0, 0);
+      _plantDummy.scale.set(0.75 * scale, 1.38 * scale, scale);
+      _plantDummy.updateMatrix();
+      _plantDummy.matrix.premultiply(_plantStemDummy.matrix);
+      if (redBladeInst && i % 2 === 0) {
+        redBladeInst.setMatrixAt(redIdx++, _plantDummy.matrix);
+      } else {
+        greenBladeInst.setMatrixAt(greenIdx++, _plantDummy.matrix);
+      }
     }
+    stalkInst.instanceMatrix.needsUpdate = true;
+    stalkInst.computeBoundingSphere();
+    greenBladeInst.instanceMatrix.needsUpdate = true;
+    greenBladeInst.computeBoundingSphere();
+    plant.add(stalkInst);
+    plant.add(greenBladeInst);
+    if (redBladeInst) {
+      redBladeInst.instanceMatrix.needsUpdate = true;
+      redBladeInst.computeBoundingSphere();
+      plant.add(redBladeInst);
+    }
+
     group.add(plant);
     return plant;
   };
@@ -1435,12 +1494,34 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   // ==========================================================
   // 4. BALCONY PROPS, MARIGOLD RAILING & NIGHT CITY SKYLINE
   // ==========================================================
+  const railScale = 0.085 / 0.068;
   for (let i = 0; i < 16; i++) {
     const gz = -2.2 + i * 0.25;
-    const mat = i % 2 === 0 ? marigoldOrangeMat : marigoldYellowMat;
-    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.085, 0), mat);
-    puff.position.set(5.08, 0.92 - Math.sin((i / 15) * Math.PI) * 0.24, gz);
-    group.add(puff);
+    const targetList = i % 2 === 0 ? marigoldOrangeMatrices : marigoldYellowMatrices;
+    _marigoldDummy.position.set(5.08, 0.92 - Math.sin((i / 15) * Math.PI) * 0.24, gz);
+    _marigoldDummy.rotation.set(0, i * 0.4, 0);
+    _marigoldDummy.scale.setScalar(railScale);
+    _marigoldDummy.updateMatrix();
+    targetList.push(_marigoldDummy.matrix.clone());
+  }
+  const sharedMarigoldGeo = new THREE.DodecahedronGeometry(0.068, 0);
+  if (marigoldOrangeMatrices.length > 0) {
+    const marigoldOrangeInst = new THREE.InstancedMesh(sharedMarigoldGeo, marigoldOrangeMat, marigoldOrangeMatrices.length);
+    for (let i = 0; i < marigoldOrangeMatrices.length; i++) {
+      marigoldOrangeInst.setMatrixAt(i, marigoldOrangeMatrices[i]);
+    }
+    marigoldOrangeInst.instanceMatrix.needsUpdate = true;
+    marigoldOrangeInst.computeBoundingSphere();
+    group.add(marigoldOrangeInst);
+  }
+  if (marigoldYellowMatrices.length > 0) {
+    const marigoldYellowInst = new THREE.InstancedMesh(sharedMarigoldGeo, marigoldYellowMat, marigoldYellowMatrices.length);
+    for (let i = 0; i < marigoldYellowMatrices.length; i++) {
+      marigoldYellowInst.setMatrixAt(i, marigoldYellowMatrices[i]);
+    }
+    marigoldYellowInst.instanceMatrix.needsUpdate = true;
+    marigoldYellowInst.computeBoundingSphere();
+    group.add(marigoldYellowInst);
   }
   // Overhead balcony clothes-drying rack rods
   for (const rx of [3.75, 4.05, 4.35, 4.65]) {
@@ -1477,20 +1558,45 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     group.add(bulb);
   }
 
-  // Night City Skyline Towers + Twilight Moon & Stars outside Balcony
+  // Night Sky Dome + Moon Halo + Merged City Skyline Towers
+  const skyDomeMat = new THREE.MeshBasicMaterial({
+    map: tex.nightSky,
+    side: THREE.BackSide,
+    fog: false,
+    depthWrite: false,
+  });
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(88, 24, 14), skyDomeMat);
+  skyDome.position.set(-8, -4, 0);
+  group.add(skyDome);
+
   const moonMesh = new THREE.Mesh(
     new THREE.SphereGeometry(0.95, 16, 14),
-    new THREE.MeshBasicMaterial({ color: 0xfff0cc }),
+    new THREE.MeshBasicMaterial({ color: 0xfff0cc, fog: false }),
   );
   moonMesh.position.set(28, 13.5, -14);
   group.add(moonMesh);
+
+  const moonHaloMat = new THREE.MeshBasicMaterial({
+    map: tex.glowHalo,
+    color: 0xffe4a8,
+    transparent: true,
+    opacity: 0.42,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  });
+  const moonHalo = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.6), moonHaloMat);
+  moonHalo.position.copy(moonMesh.position);
+  moonHalo.lookAt(0, 2, 0);
+  group.add(moonHalo);
 
   const cityMat = new THREE.MeshStandardMaterial({
     map: tex.cityWindowGrid,
     emissive: 0xffffff,
     emissiveMap: tex.cityWindowGrid,
-    emissiveIntensity: 0.85,
-    roughness: 0.8,
+    emissiveIntensity: 0.92,
+    roughness: 0.72,
+    envMapIntensity: 0.65,
   });
   const towerSpecs: Array<[number, number, number, number, number]> = [
     [13, -7, 3.2, 16, 3.4],
@@ -1500,10 +1606,16 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     [21, 9, 4.2, 19, 3.8],
     [18, -11, 3.5, 18, 3.5],
   ];
+  const eastTowerParts: THREE.BufferGeometry[] = [];
   for (const [tx, tz, tw, th, td] of towerSpecs) {
-    const bldg = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), cityMat);
-    bldg.position.set(tx, th / 2 - 4, tz);
-    group.add(bldg);
+    const box = new THREE.BoxGeometry(tw, th, td);
+    box.translate(tx, th / 2 - 4, tz);
+    eastTowerParts.push(box);
+  }
+  const mergedEastTowers = mergeGeometries(eastTowerParts, false);
+  for (const part of eastTowerParts) part.dispose();
+  if (mergedEastTowers) {
+    group.add(new THREE.Mesh(mergedEastTowers, cityMat));
   }
 
   // ==========================================================
@@ -2068,228 +2180,38 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   });
 
   // ==========================================================
-  // GROUND FLOOR BUILDING LOBBY & COURTYARD GARDEN (y = -11.5)
+  // GROUND FLOOR LOBBY, COURTYARD, CHAI TAPRI, STREET & VEHICLES
   // ==========================================================
-  const lobbyFloorMat = new THREE.MeshStandardMaterial({ map: tex.corridorTile, roughness: 0.24, metalness: 0.1 });
-  const grassMat = new THREE.MeshStandardMaterial({ color: 0x264d2b, roughness: 0.94 });
-  const courtyardStoneMat = new THREE.MeshStandardMaterial({ map: tex.balconyTile, roughness: 0.76 });
-
-  addFloorZone(-10.5, -3.2, -4.6, 4.4, lobbyFloorMat, -11.5);
-  addFloorZone(-15.5, -10.5, -5.4, 5.4, courtyardStoneMat, -11.5);
-  // Lobby ceiling (y = -8.35, single-sided downward plane so it never blocks camera from Floor 4!)
-  const lobbyCeiling = new THREE.Mesh(new THREE.PlaneGeometry(7.3, 9.0), ceilingMat);
-  lobbyCeiling.rotation.x = Math.PI / 2;
-  lobbyCeiling.position.set(-6.85, -8.35, -0.1);
-  group.add(lobbyCeiling);
-
-  // Ground Lobby Perimeter Walls (baseY = -11.5, height = 3.15)
-  addWall(-3.2, -4.6, -3.2, 4.4, 3.15, T, wallCreamMat, -11.5); // East Lobby wall
-  addWall(-10.5, -4.6, -7.5, -4.6, 3.15, T, wallCreamMat, -11.5);
-  addWall(-5.7, -4.6, -3.2, -4.6, 3.15, T, wallCreamMat, -11.5);
-  addWall(-10.5, 4.4, -3.2, 4.4, 3.15, T, wallCreamMat, -11.5);
-  // Ground Elevator flanking walls at z = -2.6
-  addWall(-10.5, -2.6, -7.5, -2.6, 3.15, T, wallCreamMat, -11.5);
-  addWall(-5.7, -2.6, -3.2, -2.6, 3.15, T, wallCreamMat, -11.5);
-  addWall(-7.5, -2.6, -5.7, -2.6, 0.95, T, wallCreamMat, -9.3);
-  // West Glass Lobby Entrance (open x = -10.5, z = -1.7 .. 1.9!)
-  addWall(-10.5, -4.6, -10.5, -1.7, 3.15, T, wallCreamMat, -11.5);
-  addWall(-10.5, 1.9, -10.5, 4.4, 3.15, T, wallCreamMat, -11.5);
-  addWall(-10.5, -1.7, -10.5, 1.9, 0.85, T, wallCreamMat, -9.2);
-
-  // Brass Apartment Mailboxes (401-404) & Lobby Sofa
-  addBox(-4.2, -10.2, -2.5, 1.35, 0.72, 0.24, goldMat);
-  addBox(-3.9, -11.26, 0.2, 0.78, 0.48, 1.75, mustardMat, {
-    collide: true,
-    platformLabel: 'Ground Lobby Sofa',
-    isCozy: true,
+  const groundFloor = buildGroundFloor({
+    group,
+    tex,
+    colliders,
+    wallMeshes,
+    platforms,
+    props,
+    interactiveZones,
+    addWall,
+    addBox,
+    addFloorZone,
+    addPlant,
+    addPhysicsProp,
+    sharedMats: {
+      wallCreamMat,
+      ceilingMat,
+      walnutMat,
+      blackGraniteMat,
+      mustardMat,
+      burgundyMat,
+      chromeMat,
+      goldMat,
+      ceramicWhiteMat,
+      bulbGlowMat,
+      cityMat,
+      plantLeafMat,
+      terracottaMat,
+    },
   });
-
-  // Watchman Security Desk + Glowing Green Desk Lamp + Stealable Brass Whistle!
-  addBox(-4.65, -11.02, 2.8, 1.15, 0.96, 0.78, walnutMat, {
-    collide: true,
-    platformLabel: 'Watchman Security Desk',
-    isHighPerch: true,
-  });
-  const watchmanLampShade = new THREE.Mesh(
-    new THREE.ConeGeometry(0.14, 0.14, 12),
-    new THREE.MeshStandardMaterial({ color: 0x2f7d4d, emissive: 0xffc864, emissiveIntensity: 1.2 }),
-  );
-  watchmanLampShade.position.set(-4.3, -10.22, 2.95);
-  group.add(watchmanLampShade);
-  const whistleMesh = new THREE.Group();
-  const whBody = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.08, 10), goldMat);
-  whBody.rotation.z = Math.PI / 2;
-  whistleMesh.add(whBody);
-  const whRing = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.006, 6, 12), goldMat);
-  whRing.position.set(-0.045, 0, 0);
-  whistleMesh.add(whRing);
-  addPhysicsProp('g_whistle', 'Watchman Brass Whistle', whistleMesh, -4.85, -10.5, 2.65, 0.055, 1.7, false, true);
-
-  // Lobby Potted Palms & Warm Sconces
-  addPlant(-9.9, -11.5, -2.1, 1.2);
-  addPlant(-9.9, -11.5, 2.3, 1.2);
-  for (const sz of [-1.2, 2.8]) {
-    const ls = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.18, 10), bulbGlowMat);
-    ls.position.set(-3.32, -9.4, sz);
-    group.add(ls);
-  }
-
-  // Courtyard Garden Planters, Wrought-Iron Society Fence & Hedges (natural outdoor perimeter!)
-  addBox(-13.2, -11.34, -4.5, 3.6, 0.32, 1.2, grassMat, { collide: true, platformLabel: 'North Courtyard Lawn' });
-  addBox(-13.2, -11.34, 4.5, 3.6, 0.32, 1.2, grassMat, { collide: true, platformLabel: 'South Courtyard Lawn' });
-  addPlant(-11.8, -11.18, -4.5, 1.35, true);
-  addPlant(-14.3, -11.18, -4.5, 1.45, false, true);
-  addPlant(-11.8, -11.18, 4.5, 1.35, false);
-  addPlant(-14.3, -11.18, 4.5, 1.45, true, true);
-  // Wrought-iron courtyard gate posts along x = -15.5 (wide open gate at z = -1.3 .. +1.3 into Society Street Gali!)
-  for (let fz = -5.2; fz <= 5.2; fz += 0.55) {
-    if (Math.abs(fz) < 1.35) continue;
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.25, 6), blackGraniteMat);
-    bar.position.set(-15.5, -10.88, fz);
-    group.add(bar);
-  }
-  addBox(-15.5, -10.28, -3.35, 0.08, 0.06, 3.9, blackGraniteMat, { collide: true });
-  addBox(-15.5, -10.28, 3.35, 0.08, 0.06, 3.9, blackGraniteMat, { collide: true });
-
-  // Courtyard Stone Bench + Stray Cat Milk Saucer + Postman Parcels + Shiny Keychain!
-  addBox(-12.3, -11.26, -3.25, 1.35, 0.48, 0.54, courtyardStoneMat, {
-    collide: true,
-    platformLabel: 'Courtyard Garden Bench',
-  });
-  const milkPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.03, 14), ceramicWhiteMat);
-  milkPlate.position.set(-11.4, -11.48, -3.15);
-  group.add(milkPlate);
-  const milkLiquid = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), ceramicWhiteMat);
-  milkLiquid.rotation.x = -Math.PI / 2;
-  milkLiquid.position.set(-11.4, -11.462, -3.15);
-  group.add(milkLiquid);
-  interactiveZones.push({
-    id: 'courtyard_milk',
-    label: 'Lap Courtyard Stray Milk Saucer',
-    pos: new THREE.Vector3(-11.4, -11.38, -3.15),
-    radius: 0.85,
-  });
-
-  // Postman Parcel Pile & Stealable Shiny Keychain
-  addBox(-9.5, -11.32, 3.5, 0.54, 0.36, 0.54, new THREE.MeshStandardMaterial({ map: tex.cardboardBox, roughness: 0.88 }), {
-    collide: true,
-    platformLabel: 'Lobby Mail Parcel',
-  });
-  const keychain = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.01, 6, 12), goldMat);
-  keychain.rotation.x = Math.PI / 2;
-  addPhysicsProp('g_keychain', 'Shiny Brass Keychain', keychain, -9.5, -11.12, 3.5, 0.055, 1.3, false, true);
-
-  // ==========================================================
-  // WALKABLE SOCIETY STREET GALI (x: -21.4 .. -15.4, y = -11.5)
-  // ==========================================================
-  const streetSidewalkMat = new THREE.MeshStandardMaterial({ color: 0x3b3834, roughness: 0.84 });
-  const sidewalkFloor = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 17.5), streetSidewalkMat);
-  sidewalkFloor.rotation.x = -Math.PI / 2;
-  sidewalkFloor.position.set(-18.4, -11.5, 0);
-  sidewalkFloor.receiveShadow = true;
-  group.add(sidewalkFloor);
-  addBox(-21.3, -11.44, 0, 0.35, 0.12, 17.5, courtyardStoneMat); // street curb
-
-  // 1. Raju Chai Tapri (Street Tea Stall) at (-18.4, -11.5, -5.2)
-  const tapriTealMat = new THREE.MeshStandardMaterial({ color: 0x0f5c6e, roughness: 0.78 });
-  addBox(-18.4, -11.08, -5.2, 1.55, 0.84, 0.86, tapriTealMat, {
-    collide: true,
-    platformLabel: 'Chai Tapri Counter',
-  });
-  addBox(-18.4, -10.64, -5.2, 1.62, 0.05, 0.94, walnutMat, {
-    platformLabel: 'Chai Tapri Countertop',
-  });
-  for (const [px, pz] of [
-    [-19.1, -5.6],
-    [-17.7, -5.6],
-    [-19.1, -4.8],
-    [-17.7, -4.8],
-  ]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.05, 6), blackGraniteMat);
-    post.position.set(px, -10.48, pz);
-    group.add(post);
-  }
-  const tapriRoof = new THREE.Mesh(
-    new THREE.BoxGeometry(1.85, 0.06, 1.35),
-    new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.55, metalness: 0.3 }),
-  );
-  tapriRoof.position.set(-18.4, -9.45, -5.2);
-  tapriRoof.rotation.x = 0.14;
-  group.add(tapriRoof);
-  const tapriBulb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), bulbGlowMat);
-  tapriBulb.position.set(-18.4, -9.65, -4.95);
-  group.add(tapriBulb);
-  const tapriKettle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.18, 12), chromeMat);
-  tapriKettle.position.set(-18.72, -10.52, -5.2);
-  group.add(tapriKettle);
-  // Stealable Golden Fried Fish on Chai Tapri Counter!
-  const fishGroup = new THREE.Group();
-  const tapriFishBody = new THREE.Mesh(
-    new THREE.SphereGeometry(0.055, 10, 8),
-    new THREE.MeshStandardMaterial({ color: 0xe68a2e, roughness: 0.65 }),
-  );
-  tapriFishBody.scale.set(1.5, 0.55, 0.75);
-  fishGroup.add(tapriFishBody);
-  const fishTail = new THREE.Mesh(
-    new THREE.ConeGeometry(0.035, 0.05, 6),
-    new THREE.MeshStandardMaterial({ color: 0xc96818, roughness: 0.7 }),
-  );
-  fishTail.rotation.z = -Math.PI / 2;
-  fishTail.position.x = -0.09;
-  fishGroup.add(fishTail);
-  addPhysicsProp('g_fried_fish', 'Tapri Fried Fish', fishGroup, -18.05, -10.58, -5.1, 0.06, 1.5, false, true);
-
-  // 2. Parked Bajaj-Style Scooter at (-17.5, -11.5, 5.2)
-  const scooterBlueMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.35, metalness: 0.25 });
-  addBox(-17.5, -11.02, 5.2, 0.44, 0.44, 1.15, scooterBlueMat, {
-    collide: true,
-    platformLabel: 'Parked Scooter Seat',
-  });
-  for (const wz of [4.72, 5.68]) {
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.11, 14), blackGraniteMat);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(-17.5, -11.31, wz);
-    group.add(wheel);
-  }
-  const scooterHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.52, 8), chromeMat);
-  scooterHandle.rotation.z = Math.PI / 2;
-  scooterHandle.position.set(-17.5, -10.58, 4.72);
-  group.add(scooterHandle);
-
-  // 3. Parked Sedan Car with Warm Cozy Bonnet + Triggerable Car Alarm at (-19.8, -11.5, 4.0)
-  const parkedCarMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.28, metalness: 0.35 });
-  addBox(-19.8, -11.12, 4.0, 1.48, 0.62, 3.2, parkedCarMat, {
-    collide: true,
-    platformLabel: 'Warm Car Bonnet',
-    isCozy: true,
-  });
-  addBox(-19.8, -10.62, 4.2, 1.32, 0.44, 1.55, parkedCarMat, {
-    collide: true,
-    platformLabel: 'Parked Car Roof',
-    isHighPerch: true,
-  });
-  const carHazardLights: THREE.Mesh[] = [];
-  for (const [lx, lz] of [
-    [-20.38, 2.4],
-    [-19.22, 2.4],
-    [-20.38, 5.6],
-    [-19.22, 5.6],
-  ]) {
-    const blink = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.12, 0.08),
-      new THREE.MeshBasicMaterial({ color: 0xf59e0b }),
-    );
-    blink.position.set(lx, -11.08, lz);
-    blink.visible = false;
-    group.add(blink);
-    carHazardLights.push(blink);
-  }
-  interactiveZones.push({
-    id: 'trigger_car_alarm',
-    label: 'Set Off Car Alarm & Wake Tiwari!',
-    pos: new THREE.Vector3(-19.1, -11.2, 3.2),
-    radius: 1.35,
-  });
+  const { carHazardLights, trafficCars } = groundFloor;
 
   // Warm Terrace Overhead Café String Lights
   const terraceWireCurve = new THREE.CatmullRomCurve3([
@@ -2305,80 +2227,7 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     group.add(tBulb);
   }
 
-  // GTA-Style Street Boulevard West of Society Street Gali (y = -11.5) with Streetlights & Moving Headlight/Taillight Traffic!
-  const streetAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x121318, roughness: 0.45 });
-  const streetAsphalt = new THREE.Mesh(new THREE.PlaneGeometry(12, 90), streetAsphaltMat);
-  streetAsphalt.rotation.x = -Math.PI / 2;
-  streetAsphalt.position.set(-27.5, -11.5, 0);
-  group.add(streetAsphalt);
-  // Dashed warm amber street center dividers & sodium streetlamps
-  for (let sz = -34; sz <= 34; sz += 6.5) {
-    const dash = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.24, 2.2),
-      new THREE.MeshBasicMaterial({ color: 0xc9963b }),
-    );
-    dash.rotation.x = -Math.PI / 2;
-    dash.position.set(-27.5, -11.48, sz);
-    group.add(dash);
-
-    if (sz % 13 === 0) {
-      const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 4.8, 6), blackGraniteMat);
-      lampPost.position.set(-21.25, -9.1, sz);
-      group.add(lampPost);
-      const sodiumLamp = new THREE.Mesh(
-        new THREE.SphereGeometry(0.22, 8, 8),
-        new THREE.MeshBasicMaterial({ color: 0xffa638 }),
-      );
-      sodiumLamp.position.set(-21.85, -6.75, sz);
-      group.add(sodiumLamp);
-    }
-  }
-
-  const trafficCars: Array<{ group: THREE.Group; laneX: number; speed: number; zMin: number; zMax: number }> = [];
-  for (let c = 0; c < 6; c++) {
-    const carG = new THREE.Group();
-    const northBound = c % 2 === 0;
-    const carBody = new THREE.Mesh(
-      new THREE.BoxGeometry(1.75, 0.72, 3.8),
-      new THREE.MeshStandardMaterial({ color: northBound ? 0x1c2536 : 0x3b1e24, roughness: 0.35 }),
-    );
-    carBody.position.y = 0.48;
-    carG.add(carBody);
-    const headCol = northBound ? 0xffe9b5 : 0xff3b30;
-    const tailCol = northBound ? 0xff3b30 : 0xffe9b5;
-    for (const hx of [-0.55, 0.55]) {
-      const fLight = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.1), new THREE.MeshBasicMaterial({ color: headCol }));
-      fLight.position.set(hx, 0.45, 1.92);
-      carG.add(fLight);
-      const rLight = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.1), new THREE.MeshBasicMaterial({ color: tailCol }));
-      rLight.position.set(hx, 0.45, -1.92);
-      carG.add(rLight);
-    }
-    const laneX = northBound ? -24.8 : -30.2;
-    carG.position.set(laneX, -11.5, -30 + c * 11.5);
-    group.add(carG);
-    trafficCars.push({ group: carG, laneX, speed: northBound ? 9.5 : -11.2, zMin: -38, zMax: 38 });
-  }
-
-  // Western GTA-Style Neon City Skyline Towers & Rooftop Glow Strips
-  const westTowerSpecs: Array<[number, number, number, number, number, number]> = [
-    [-39, -14, 4.2, 24, 4.6, 0xff9f38],
-    [-43, 0, 5.0, 30, 5.2, 0xff4e88],
-    [-38, 13, 4.0, 21, 4.2, 0x38d9f5],
-    [-49, -8, 5.5, 34, 5.5, 0xffb347],
-    [-47, 10, 4.8, 27, 4.8, 0xff7b38],
-  ];
-  for (const [tx, tz, tw, th, td, neonHex] of westTowerSpecs) {
-    const bldg = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), cityMat);
-    bldg.position.set(tx, th / 2 - 11.5, tz);
-    group.add(bldg);
-    const roofStrip = new THREE.Mesh(
-      new THREE.BoxGeometry(tw + 0.12, 0.24, td + 0.12),
-      new THREE.MeshBasicMaterial({ color: neonHex }),
-    );
-    roofStrip.position.set(tx, th - 11.5, tz);
-    group.add(roofStrip);
-  }
+  // Boulevard asphalt, traffic & western backdrop now constructed in buildGroundFloor()
 
   // ==========================================================
   // 4C. BELIEVABLE MULTI-ROOM NEIGHBOR 402 APARTMENT (Lounge, Kitchen, Bedroom, Bathroom, Balcony!)
@@ -2508,13 +2357,21 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   bowlGlass.scale.set(1.0, 0.85, 1.0);
   bowlGlass.position.set(-7.75, 0.88, 5.2);
   group.add(bowlGlass);
+  const bowlPebble = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.08, 0.025, 12),
+    new THREE.MeshStandardMaterial({ color: 0x3f474e, roughness: 0.9 }),
+  );
+  bowlPebble.position.set(-7.75, 0.745, 5.2);
+  group.add(bowlPebble);
+  const bowlPlant = new THREE.Mesh(
+    new THREE.ConeGeometry(0.028, 0.12, 6),
+    new THREE.MeshStandardMaterial({ color: 0x2f7d4b, roughness: 0.7 }),
+  );
+  bowlPlant.position.set(-7.78, 0.81, 5.18);
+  group.add(bowlPlant);
   const goldfishPivot = new THREE.Group();
   goldfishPivot.position.set(-7.75, 0.88, 5.2);
-  const goldfishBody = new THREE.Mesh(
-    new THREE.SphereGeometry(0.036, 10, 8),
-    new THREE.MeshStandardMaterial({ color: 0xff6b1a, emissive: 0xd9480f, emissiveIntensity: 0.45, roughness: 0.3 }),
-  );
-  goldfishBody.scale.set(0.7, 0.85, 1.6);
+  const goldfishBody = buildGoldfishActor();
   goldfishBody.position.set(0.08, 0, 0);
   goldfishPivot.add(goldfishBody);
   group.add(goldfishPivot);
@@ -2674,32 +2531,9 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
 
   // Fluffy Pomeranian "Sheru" inside Flat 401 on his Pet Cushion!
   addBox(-5.85, 0.04, -6.55, 0.64, 0.08, 0.54, mustardMat, { collide: false, platformLabel: 'Sheru Pet Bed' });
-  const sheruGroup = new THREE.Group();
-  sheruGroup.position.set(-5.85, 0.07, -6.55);
+  const sheruGroup = buildSheruPomeranian(tex.pomFur, tex.furBump);
+  sheruGroup.position.set(-5.85, 0.075, -6.55);
   sheruGroup.rotation.y = 0.4;
-  const pomCreamMat = new THREE.MeshStandardMaterial({ color: 0xf7ecd9, roughness: 0.92 });
-  const pomDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e1814, roughness: 0.4 });
-  const sheruBody = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 12), pomCreamMat);
-  sheruBody.scale.set(0.95, 0.85, 1.25);
-  sheruBody.position.set(0, 0.2, 0);
-  sheruGroup.add(sheruBody);
-  const sheruHead = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), pomCreamMat);
-  sheruHead.position.set(0, 0.34, 0.13);
-  sheruGroup.add(sheruHead);
-  for (const sx of [-0.04, 0.04]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), pomDarkMat);
-    eye.position.set(sx, 0.36, 0.22);
-    sheruGroup.add(eye);
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.055, 8), pomCreamMat);
-    ear.position.set(sx * 1.35, 0.44, 0.12);
-    sheruGroup.add(ear);
-  }
-  const sheruNose = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), pomDarkMat);
-  sheruNose.position.set(0, 0.33, 0.245);
-  sheruGroup.add(sheruNose);
-  const sheruTail = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), pomCreamMat);
-  sheruTail.position.set(0, 0.3, -0.14);
-  sheruGroup.add(sheruTail);
   group.add(sheruGroup);
   interactiveZones.push({
     id: 'taunt_401',
@@ -2794,52 +2628,33 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     { perch: [-13.4, -11.5, 1.55], home: [-22.0, -5.5, 6.0], rotY: 0.9, location: 'courtyard' },
     { perch: [-12.2, -11.5, -1.4], home: [-20.0, -5.0, -6.5], rotY: -0.5, location: 'courtyard' },
   ];
-  const pBodyMat = new THREE.MeshStandardMaterial({ color: 0x7b8694, roughness: 0.7 });
-  const pHeadMat = new THREE.MeshStandardMaterial({ color: 0x4f5c6b, roughness: 0.58 });
-  const pWingMat = new THREE.MeshStandardMaterial({ color: 0x626e7d, roughness: 0.68 });
-  const pBeakMat = new THREE.MeshStandardMaterial({ color: 0xdca952 });
+  const pBodyMat = new THREE.MeshStandardMaterial({ map: tex.pigeonPlumage, color: 0x9fa9b6, roughness: 0.68 });
+  const pHeadMat = new THREE.MeshStandardMaterial({ color: 0x4b5867, roughness: 0.56 });
+  const pWingMat = new THREE.MeshStandardMaterial({ map: tex.pigeonPlumage, color: 0x848f9e, roughness: 0.66 });
+  const pNeckIridescentMat = new THREE.MeshStandardMaterial({
+    color: 0x3b846d,
+    emissive: 0x224a4e,
+    emissiveIntensity: 0.28,
+    metalness: 0.35,
+    roughness: 0.32,
+  });
+  const pBeakMat = new THREE.MeshStandardMaterial({ color: 0x2c2826, roughness: 0.4 });
+  const pCereMat = new THREE.MeshStandardMaterial({ color: 0xf4eee6, roughness: 0.55 });
+  const pFootMat = new THREE.MeshStandardMaterial({ color: 0xd1686e, roughness: 0.55 });
+  const pBarMat = new THREE.MeshStandardMaterial({ color: 0x242932, roughness: 0.72 });
 
   for (let p = 0; p < pigeonSpecs.length; p++) {
     const spec = pigeonSpecs[p];
-    const pGroup = new THREE.Group();
-    const pBody = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), pBodyMat);
-    pBody.scale.set(0.88, 0.9, 1.48);
-    pBody.position.y = 0.085;
-    pBody.castShadow = true;
-    pGroup.add(pBody);
-
-    const pNeckRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.042, 0.012, 6, 12),
-      new THREE.MeshStandardMaterial({ color: 0x3b846d, roughness: 0.45 }),
-    );
-    pNeckRing.rotation.x = Math.PI / 2;
-    pNeckRing.position.set(0, 0.135, 0.075);
-    pGroup.add(pNeckRing);
-
-    const pHead = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), pHeadMat);
-    pHead.position.set(0, 0.17, 0.085);
-    pGroup.add(pHead);
-
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.042, 4), pBeakMat);
-    beak.rotation.x = Math.PI / 2;
-    beak.position.set(0, 0.165, 0.138);
-    pGroup.add(beak);
-
-    const wingGeo = new THREE.BoxGeometry(0.025, 0.085, 0.17);
-    const wingL = new THREE.Mesh(wingGeo, pWingMat);
-    wingL.position.set(-0.085, 0.1, -0.01);
-    wingL.rotation.z = 0.15;
-    pGroup.add(wingL);
-
-    const wingR = new THREE.Mesh(wingGeo, pWingMat);
-    wingR.position.set(0.085, 0.1, -0.01);
-    wingR.rotation.z = -0.15;
-    pGroup.add(wingR);
-
-    const pTail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.018, 0.1), pHeadMat);
-    pTail.position.set(0, 0.08, -0.14);
-    pTail.rotation.x = 0.25;
-    pGroup.add(pTail);
+    const { group: pGroup, wingL, wingR } = buildSculptedPigeon({
+      bodyMat: pBodyMat,
+      headMat: pHeadMat,
+      wingMat: pWingMat,
+      neckIridescentMat: pNeckIridescentMat,
+      beakMat: pBeakMat,
+      cereMat: pCereMat,
+      footMat: pFootMat,
+      barMat: pBarMat,
+    });
 
     const perchPos = new THREE.Vector3(spec.perch[0], spec.perch[1], spec.perch[2]);
     const homePos = new THREE.Vector3(spec.home[0], spec.home[1], spec.home[2]);
@@ -3412,68 +3227,56 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   // ==========================================================
   // 12. WARM YELLOW/ORANGE LAMP RIG + ADDITIVE GLOW POOLS
   // ==========================================================
-  // Subtle warm amber bounce — zero cold white studio floodlight!
-  const hemi = new THREE.HemisphereLight(0xffc478, 0x2a180d, 0.28);
+  // Balanced cool-sky / warm-floor bounce + crisp texel-snapped key sun/moon spill
+  const hemi = new THREE.HemisphereLight(0xbcd0f4, 0x3b2414, 0.32);
   group.add(hemi);
 
   // Soft warm golden rim spill (1024px directional shadow caster dynamically centered on Brownie!)
-  const keySunLight = new THREE.DirectionalLight(0xffa64d, 0.34);
+  const keySunLight = new THREE.DirectionalLight(0xffb468, 0.42);
   keySunLight.position.set(4.5, 9.5, 3.5);
   keySunLight.castShadow = true;
   keySunLight.shadow.mapSize.set(1024, 1024);
-  keySunLight.shadow.radius = 1.6;
+  keySunLight.shadow.radius = 2.0;
   keySunLight.shadow.camera.near = 1;
-  keySunLight.shadow.camera.far = 24;
-  keySunLight.shadow.camera.left = -6.5;
-  keySunLight.shadow.camera.right = 6.5;
-  keySunLight.shadow.camera.top = 6.5;
-  keySunLight.shadow.camera.bottom = -6.5;
-  keySunLight.shadow.bias = -0.00045;
-  keySunLight.shadow.normalBias = 0.018;
+  keySunLight.shadow.camera.far = 22;
+  keySunLight.shadow.camera.left = -4.8;
+  keySunLight.shadow.camera.right = 4.8;
+  keySunLight.shadow.camera.top = 4.8;
+  keySunLight.shadow.camera.bottom = -4.8;
+  keySunLight.shadow.bias = -0.00035;
+  keySunLight.shadow.normalBias = 0.015;
   group.add(keySunLight);
   group.add(keySunLight.target);
 
-  // 7 Localized Warm Yellow/Orange Lamp PointLights (stays comfortably within WebGL uniform budget)
-  const driftwoodLampLight = new THREE.PointLight(0xffb54a, 5.4, 9.4, 1.35);
-  driftwoodLampLight.position.set(-1.78, 1.92, 2.15);
-  group.add(driftwoodLampLight);
-
-  const beanbagLampLight = new THREE.PointLight(0xff8c42, 3.8, 7.6, 1.4);
-  beanbagLampLight.position.set(-2.7, 1.38, -2.32);
-  group.add(beanbagLampLight);
-
-  const orangeLanternLight = new THREE.PointLight(0xff721c, 3.2, 6.2, 1.45);
-  orangeLanternLight.position.set(1.38, 0.38, 2.24);
-  group.add(orangeLanternLight);
-
-  const kitchenPendantLight = new THREE.PointLight(0xffb94a, 5.2, 9.4, 1.35);
-  kitchenPendantLight.position.set(1.85, 2.52, -4.35);
-  group.add(kitchenPendantLight);
-
-  const studyLedLight = new THREE.PointLight(0xffa438, 5.2, 9.8, 1.35);
-  studyLedLight.position.set(2.35, 1.25, -9.65);
-  group.add(studyLedLight);
-
-  const bedroomSconceLight = new THREE.PointLight(0xff9e3d, 3.6, 7.8, 1.4);
-  bedroomSconceLight.position.set(-1.25, 1.48, -10.65);
-  group.add(bedroomSconceLight);
-
-  const balconyAccentLight = new THREE.PointLight(0xff9f38, 3.6, 8.2, 1.4);
-  balconyAccentLight.position.set(4.25, 2.05, -0.4);
-  group.add(balconyAccentLight);
-
-  const corridorWarmLight = new THREE.PointLight(0xffa63b, 5.6, 13.5, 1.3);
-  corridorWarmLight.position.set(-6.0, 2.38, 1.0);
-  group.add(corridorWarmLight);
-
-  const neighbor402Light = new THREE.PointLight(0xffa43c, 5.2, 11.5, 1.32);
-  neighbor402Light.position.set(-4.8, 2.35, 7.1);
-  group.add(neighbor402Light);
-
-  // 10th Smart Zone Light (adapts cleanly between Rooftop, Elevator Cab & Ground Lobby/Courtyard without exceeding GPU light budget!)
-  const altitudeZoneLight = new THREE.PointLight(0xffb14a, 6.2, 18.0, 1.2);
-  altitudeZoneLight.position.set(-6.0, 5.4, 0.2);
-  group.add(altitudeZoneLight);
+  // Dynamic 4-Slot Warm Lamp PointLight Pool (routes closest 4 room lamps near Brownie with zero shader recompiles)
+  const MAX_ACTIVE_POINT_LIGHTS = 4;
+  const pointLightPool: THREE.PointLight[] = [];
+  for (let i = 0; i < MAX_ACTIVE_POINT_LIGHTS; i++) {
+    const pl = new THREE.PointLight(0xffb54a, 0, 10, 1.35);
+    group.add(pl);
+    pointLightPool.push(pl);
+  }
+  interface LampEmitter {
+    pos: THREE.Vector3;
+    color: number;
+    distance: number;
+    decay: number;
+    intensity: number;
+  }
+  const lampEmitters: LampEmitter[] = [
+    { pos: new THREE.Vector3(-1.78, 1.92, 2.15), color: 0xffb54a, distance: 9.4, decay: 1.35, intensity: 5.4 }, // driftwood
+    { pos: new THREE.Vector3(-2.7, 1.38, -2.32), color: 0xff8c42, distance: 7.6, decay: 1.4, intensity: 3.8 }, // beanbag
+    { pos: new THREE.Vector3(1.38, 0.38, 2.24), color: 0xff721c, distance: 6.2, decay: 1.45, intensity: 3.2 }, // orange lantern
+    { pos: new THREE.Vector3(1.85, 2.52, -4.35), color: 0xffb94a, distance: 9.4, decay: 1.35, intensity: 5.2 }, // kitchen pendant
+    { pos: new THREE.Vector3(2.35, 1.25, -9.65), color: 0xffa438, distance: 9.8, decay: 1.35, intensity: 5.2 }, // study led
+    { pos: new THREE.Vector3(-1.25, 1.48, -10.65), color: 0xff9e3d, distance: 7.8, decay: 1.4, intensity: 3.6 }, // bedroom sconce
+    { pos: new THREE.Vector3(4.25, 2.05, -0.4), color: 0xff9f38, distance: 8.2, decay: 1.4, intensity: 3.6 }, // balcony accent
+    { pos: new THREE.Vector3(-6.0, 2.38, 1.0), color: 0xffa63b, distance: 13.5, decay: 1.3, intensity: 5.6 }, // corridor
+    { pos: new THREE.Vector3(-4.8, 2.35, 7.1), color: 0xffa43c, distance: 11.5, decay: 1.32, intensity: 5.2 }, // neighbor 402
+    { pos: new THREE.Vector3(-6.0, 5.4, 0.2), color: 0xffb14a, distance: 18.0, decay: 1.2, intensity: 6.2 }, // altitude zone
+    ...groundFloor.lampEmitters,
+  ];
+  let activePointLightCount = MAX_ACTIVE_POINT_LIGHTS;
 
   const addGlowPool = (x: number, y: number, z: number, size: number, colorHex: number, opacity = 0.55) => {
     const mat = new THREE.MeshBasicMaterial({
@@ -3501,23 +3304,31 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     addGlowPool(-2.35, 0.022, 5.05, 2.6, 0xffa638, 0.5),
   ];
 
-  // Hanging Vine Accent Strips on Living / Bedroom / Kitchen Walls
+  // Hanging Vine Accent Strips on Living / Bedroom / Kitchen Walls (batched into 1 InstancedMesh)
   const vinePositions: Array<[number, number, number, number]> = [
     [3.12, 2.45, -0.8, 2.4],
     [-1.4, 2.45, -11.08, 3.4],
     [0.9, 2.45, -5.68, 1.7],
   ];
+  const vineInst = new THREE.InstancedMesh(new THREE.CircleGeometry(0.055, 5), vineLeafMat, vinePositions.length * 10);
+  const vineDummy = new THREE.Object3D();
+  let vineIdx = 0;
   for (const [vx, vy, vz, span] of vinePositions) {
     for (let i = 0; i < 10; i++) {
-      const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.055, 5), vineLeafMat);
-      leaf.position.set(
+      vineDummy.position.set(
         vx + (span > 2 ? (i - 4.5) * 0.25 : 0),
         vy - (i % 2) * 0.14,
         vz + (span === 2.4 ? (i - 4.5) * 0.22 : 0),
       );
-      group.add(leaf);
+      vineDummy.rotation.set(0, 0, 0);
+      vineDummy.scale.setScalar(1);
+      vineDummy.updateMatrix();
+      vineInst.setMatrixAt(vineIdx++, vineDummy.matrix);
     }
   }
+  vineInst.instanceMatrix.needsUpdate = true;
+  vineInst.computeBoundingSphere();
+  group.add(vineInst);
 
   // Ambient Floating Dust Motes in Warm Lamp Beams
   const dustCoords: number[] = [];
@@ -3549,6 +3360,12 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     roomDimState[room] = dimmed;
   };
 
+  const emitterIndices = new Int8Array(lampEmitters.length);
+  const emitterDistSq = new Float32Array(lampEmitters.length);
+  for (let i = 0; i < lampEmitters.length; i++) {
+    emitterIndices[i] = i;
+  }
+
   let prevTimeSec = 0;
   const setLightingPhase = (
     midnightBlend: number,
@@ -3562,21 +3379,28 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     const dt = prevTimeSec > 0 ? Math.min(0.06, Math.max(0, timeSec - prevTimeSec)) : 0.016;
     prevTimeSec = timeSec;
 
-    // Texel-snapped directional shadow target so sharp shadows follow Brownie across every flat, rooftop & street
-    const snapX = Math.round(focusX * 4) * 0.25;
-    const snapY = Math.round(focusY * 4) * 0.25;
-    const snapZ = Math.round(focusZ * 4) * 0.25;
+    // Texel-snapped directional shadow target so crisp shadows follow Brownie across every flat, rooftop & street
+    const snapX = Math.round(focusX * 2) * 0.5;
+    const snapY = Math.round(focusY * 2) * 0.5;
+    const snapZ = Math.round(focusZ * 2) * 0.5;
     keySunLight.target.position.set(snapX, snapY, snapZ);
     keySunLight.position.set(snapX + 4.5, snapY + 9.5, snapZ + 3.5);
 
     const m = THREE.MathUtils.clamp(midnightBlend, 0, 1);
     const rain = THREE.MathUtils.clamp(rainAmount, 0, 1);
-    hemi.intensity = THREE.MathUtils.lerp(0.28, 0.11, m) * THREE.MathUtils.lerp(1.0, 0.72, rain);
-    keySunLight.intensity = THREE.MathUtils.lerp(0.34, 0.10, m) * THREE.MathUtils.lerp(1.0, 0.6, rain);
+    hemi.intensity = THREE.MathUtils.lerp(0.32, 0.14, m) * THREE.MathUtils.lerp(1.0, 0.75, rain);
+    keySunLight.intensity = THREE.MathUtils.lerp(0.42, 0.14, m) * THREE.MathUtils.lerp(1.0, 0.6, rain);
 
-    // Wet sheen on outdoor asphalt, footpath & terrace during monsoon rain
-    streetSidewalkMat.roughness = THREE.MathUtils.lerp(0.84, 0.14, rain);
-    streetAsphaltMat.roughness = THREE.MathUtils.lerp(0.45, 0.09, rain);
+    const skyShade = THREE.MathUtils.lerp(1.0, 0.58, m) * THREE.MathUtils.lerp(1.0, 0.78, rain);
+    skyDomeMat.color.setRGB(skyShade, skyShade * 0.96, skyShade * 1.05);
+    moonHaloMat.opacity = THREE.MathUtils.lerp(0.40, 0.62, m) * THREE.MathUtils.lerp(1.0, 0.35, rain);
+    cityMat.emissiveIntensity = THREE.MathUtils.lerp(0.88, 1.15, m);
+
+    // Wet sheen on outdoor asphalt, courtyard pavers, footpath, tapri roof & terrace during monsoon rain
+    for (let i = 0; i < groundFloor.wetMaterials.length; i++) {
+      const wm = groundFloor.wetMaterials[i];
+      wm.mat.roughness = THREE.MathUtils.lerp(wm.dryRoughness, wm.wetRoughness, rain);
+    }
     balconyFloorMat.roughness = THREE.MathUtils.lerp(0.75, 0.16, rain);
 
     // Gentle breeze sway on hanging terrace laundry
@@ -3592,28 +3416,71 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     const kitchenOn = !roomDimState.kitchen;
     const studyOn = !roomDimState.study;
 
-    driftwoodLampLight.intensity = livingOn ? THREE.MathUtils.lerp(5.4, 3.1, m) : 0.08;
-    beanbagLampLight.intensity = livingOn ? THREE.MathUtils.lerp(3.8, 2.2, m) : 0.06;
-    orangeLanternLight.intensity = livingOn ? THREE.MathUtils.lerp(3.2, 2.8, m) : 1.15;
+    lampEmitters[0].intensity = livingOn ? THREE.MathUtils.lerp(5.4, 3.1, m) : 0.08;
+    lampEmitters[1].intensity = livingOn ? THREE.MathUtils.lerp(3.8, 2.2, m) : 0.06;
+    lampEmitters[2].intensity = livingOn ? THREE.MathUtils.lerp(3.2, 2.8, m) : 1.15;
 
-    kitchenPendantLight.intensity = kitchenOn ? THREE.MathUtils.lerp(5.2, 2.4, m) : 0.1;
-    studyLedLight.intensity = studyOn ? THREE.MathUtils.lerp(5.2, 2.6, m) : 0.12;
-    bedroomSconceLight.intensity = livingOn ? THREE.MathUtils.lerp(3.6, 1.8, m) : 0.45;
-    balconyAccentLight.intensity = THREE.MathUtils.lerp(3.2, 4.1, m);
-    corridorWarmLight.intensity = THREE.MathUtils.lerp(5.6, 4.2, m);
-    neighbor402Light.intensity = THREE.MathUtils.lerp(5.2, 3.4, m);
+    lampEmitters[3].intensity = kitchenOn ? THREE.MathUtils.lerp(5.2, 2.4, m) : 0.1;
+    lampEmitters[4].intensity = studyOn ? THREE.MathUtils.lerp(5.2, 2.6, m) : 0.12;
+    lampEmitters[5].intensity = livingOn ? THREE.MathUtils.lerp(3.6, 1.8, m) : 0.45;
+    lampEmitters[6].intensity = THREE.MathUtils.lerp(3.2, 4.1, m);
+    lampEmitters[7].intensity = THREE.MathUtils.lerp(5.6, 4.2, m);
+    lampEmitters[8].intensity = THREE.MathUtils.lerp(5.2, 3.4, m);
 
-    // Move altitude zone light seamlessly to Rooftop vs Flat 401 vs Ground Lobby, Courtyard & Street
-    if (focusY < -3.0) {
-      altitudeZoneLight.position.set(-14.5, -8.5, 0.0);
-      altitudeZoneLight.intensity = 7.8;
-    } else if (focusY > 2.2) {
-      altitudeZoneLight.position.set(-5.8, 5.8, 0.2);
-      altitudeZoneLight.intensity = 5.4;
+    // Move upper altitude emitter cleanly between Rooftop & Neighbor 401/Corridor; Ground-Floor emitters handle y < -3.0
+    if (focusY > 2.2) {
+      lampEmitters[9].pos.set(-5.8, 5.8, 0.2);
+      lampEmitters[9].intensity = 5.4;
     } else {
-      altitudeZoneLight.position.set(-6.5, 2.35, -6.4);
-      altitudeZoneLight.intensity = 5.6;
+      lampEmitters[9].pos.set(-6.5, 2.35, -6.4);
+      lampEmitters[9].intensity = 5.6;
     }
+    for (let gi = 10; gi < lampEmitters.length; gi++) {
+      lampEmitters[gi].intensity = THREE.MathUtils.lerp(6.4, 4.9, m);
+    }
+
+    // Zero-allocation selection of the 4 closest emitters around Brownie
+    for (let i = 0; i < lampEmitters.length; i++) {
+      const em = lampEmitters[i];
+      const dx = em.pos.x - focusX;
+      const dy = (em.pos.y - focusY) * 1.8;
+      const dz = em.pos.z - focusZ;
+      emitterIndices[i] = i;
+      emitterDistSq[i] = dx * dx + dy * dy + dz * dz;
+    }
+    for (let i = 0; i < MAX_ACTIVE_POINT_LIGHTS; i++) {
+      let minIdx = i;
+      let minDist = emitterDistSq[emitterIndices[i]];
+      for (let j = i + 1; j < lampEmitters.length; j++) {
+        const d = emitterDistSq[emitterIndices[j]];
+        if (d < minDist) {
+          minDist = d;
+          minIdx = j;
+        }
+      }
+      if (minIdx !== i) {
+        const tmp = emitterIndices[i];
+        emitterIndices[i] = emitterIndices[minIdx];
+        emitterIndices[minIdx] = tmp;
+      }
+    }
+
+    let activeCount = 0;
+    for (let i = 0; i < MAX_ACTIVE_POINT_LIGHTS; i++) {
+      const slot = pointLightPool[i];
+      const em = lampEmitters[emitterIndices[i]];
+      if (em && em.intensity > 0.02) {
+        slot.position.copy(em.pos);
+        slot.color.setHex(em.color);
+        slot.distance = em.distance;
+        slot.decay = em.decay;
+        slot.intensity = em.intensity;
+        activeCount++;
+      } else {
+        slot.intensity = 0;
+      }
+    }
+    activePointLightCount = activeCount;
 
     // Spin outdoor AC fans smoothly
     for (let i = 0; i < acFans.length; i++) {
@@ -3639,6 +3506,9 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     glowMats[5].opacity = THREE.MathUtils.lerp(0.42, 0.55, m) + Math.sin(timeSec * 2.1) * 0.03;
     glowMats[6].opacity = THREE.MathUtils.lerp(0.36, 0.52, m) + Math.sin(timeSec * 2.8) * 0.03;
     glowMats[7].opacity = THREE.MathUtils.lerp(0.44, 0.58, m) + Math.sin(timeSec * 2.3 + 2) * 0.03;
+    for (let gi = 0; gi < groundFloor.glowPools.length; gi++) {
+      groundFloor.glowPools[gi].opacity = THREE.MathUtils.lerp(0.42, 0.62, m) + Math.sin(timeSec * 2.4 + gi) * 0.03;
+    }
 
     // Goldfish circles peacefully inside Neighbor 402 bowl
     goldfishPivot.rotation.y = timeSec * 1.6;
@@ -3745,6 +3615,7 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     laptopPos,
     balconyEscapeZone: { minX: 3.35, maxX: 5.05, minZ: -2.4, maxZ: 1.65 },
     setLightingPhase,
+    getActivePointLightCount: () => activePointLightCount,
     getRoomNameAt,
   };
 }

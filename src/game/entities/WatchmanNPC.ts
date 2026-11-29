@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+import {
+  buildArticulatedArm,
+  buildArticulatedLeg,
+  buildHumanHead,
+  buildHumanTorso,
+} from './CharacterArt';
 
 export type WatchmanMode = 'patrol' | 'alert_chase' | 'shaken';
 
@@ -15,11 +21,15 @@ export class WatchmanNPC {
   public shooCooldown = 0;
 
   private readonly bodyGroup = new THREE.Group();
-  private readonly headGroup = new THREE.Group();
-  private readonly armL = new THREE.Group();
-  private readonly armR = new THREE.Group();
-  private readonly legL = new THREE.Group();
-  private readonly legR = new THREE.Group();
+  private readonly headGroup: THREE.Group;
+  private readonly armL: THREE.Group;
+  private readonly armR: THREE.Group;
+  private readonly elbowL: THREE.Group;
+  private readonly elbowR: THREE.Group;
+  private readonly legL: THREE.Group;
+  private readonly legR: THREE.Group;
+  private readonly kneeL: THREE.Group;
+  private readonly kneeR: THREE.Group;
 
   private readonly patrolPoints = [
     new THREE.Vector3(-5.8, -11.5, 2.2),
@@ -55,127 +65,139 @@ export class WatchmanNPC {
       this.root.add(shDisc);
     }
 
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xb97d58, roughness: 0.72 });
-    const khakiMat = new THREE.MeshStandardMaterial({ color: 0x8d7b54, roughness: 0.85 });
-    const khakiDarkMat = new THREE.MeshStandardMaterial({ color: 0x5c4f36, roughness: 0.88 });
-    const beltMat = new THREE.MeshStandardMaterial({ color: 0x1e1a17, roughness: 0.5 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9b24a, metalness: 0.82, roughness: 0.24 });
-    const bootMat = new THREE.MeshStandardMaterial({ color: 0x1c1d22, roughness: 0.65 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x262425, roughness: 0.88 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xb97d58, roughness: 0.68 });
+    const khakiMat = new THREE.MeshStandardMaterial({ color: 0x8d7b54, roughness: 0.82 });
+    const khakiDarkMat = new THREE.MeshStandardMaterial({ color: 0x5c4f36, roughness: 0.86 });
+    const beltMat = new THREE.MeshStandardMaterial({ color: 0x1e1a17, roughness: 0.45 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9b24a, metalness: 0.84, roughness: 0.22, envMapIntensity: 1.3 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x1c1d22, roughness: 0.54 });
+    const soleMat = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.84 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x262425, roughness: 0.82 });
 
     this.root.add(this.bodyGroup);
 
-    const legGeo = new THREE.CylinderGeometry(0.07, 0.056, 0.76, 10);
-    for (const [lx, grp] of [
-      [-0.105, this.legL],
-      [0.105, this.legR],
-    ] as Array<[number, THREE.Group]>) {
-      grp.position.set(lx, 0.8, 0);
-      const limb = new THREE.Mesh(legGeo, khakiDarkMat);
-      limb.position.y = -0.38;
-      limb.castShadow = true;
-      grp.add(limb);
+    // Articulated Legs & Laced Security Boots
+    const lLeg = buildArticulatedLeg({
+      x: -0.105,
+      hipY: 0.80,
+      pantsMat: khakiDarkMat,
+      shoeMat: bootMat,
+      soleMat,
+      shoeStyle: 'boot',
+    });
+    const rLeg = buildArticulatedLeg({
+      x: 0.105,
+      hipY: 0.80,
+      pantsMat: khakiDarkMat,
+      shoeMat: bootMat,
+      soleMat,
+      shoeStyle: 'boot',
+    });
+    this.legL = lLeg.root;
+    this.kneeL = lLeg.joint;
+    this.legR = rLeg.root;
+    this.kneeR = rLeg.joint;
+    this.bodyGroup.add(this.legL, this.legR);
 
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.075, 0.2), bootMat);
-      boot.position.set(0, -0.76, 0.035);
-      boot.castShadow = true;
-      grp.add(boot);
-      this.bodyGroup.add(grp);
-    }
+    // Contoured Khaki Uniform Torso + Epaulettes + Leather Belt + Brass Buckle & Badge
+    const torsoGroup = buildHumanTorso({
+      style: 'uniform',
+      topMat: khakiMat,
+      skinMat,
+      collarMat: khakiDarkMat,
+      pantsMat: khakiDarkMat,
+      scaleX: 1.13,
+      scaleZ: 0.76,
+      y: 0.80,
+    });
+    this.bodyGroup.add(torsoGroup);
 
-    // Khaki security shirt + belt + brass badge
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.76, 14), khakiMat);
-    torso.scale.set(1.12, 1.0, 0.76);
-    torso.position.y = 1.06;
-    torso.castShadow = true;
-    this.bodyGroup.add(torso);
-
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.065, 14), beltMat);
-    belt.scale.set(1.12, 1.0, 0.78);
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.024, 8, 18), beltMat);
+    belt.rotation.x = Math.PI / 2;
+    belt.scale.set(1.1, 0.78, 1.0);
     belt.position.y = 0.84;
     this.bodyGroup.add(belt);
 
-    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.055, 0.03), brassMat);
-    buckle.position.set(0, 0.84, 0.16);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.052, 0.026), brassMat);
+    buckle.position.set(0, 0.84, 0.154);
     this.bodyGroup.add(buckle);
 
-    const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.015, 8), brassMat);
+    const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.012, 10), brassMat);
     badge.rotation.x = Math.PI / 2;
-    badge.position.set(0.09, 1.24, 0.145);
+    badge.position.set(0.088, 1.24, 0.148);
     this.bodyGroup.add(badge);
 
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.062, 0.11, 10), skinMat);
-    neck.position.y = 1.47;
-    this.bodyGroup.add(neck);
+    for (const sx of [-0.155, 0.155]) {
+      const epaulette = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.068, 4, 8), khakiDarkMat);
+      epaulette.rotation.z = Math.PI / 2 + (sx < 0 ? 0.18 : -0.18);
+      epaulette.position.set(sx, 1.385, 0.005);
+      this.bodyGroup.add(epaulette);
+    }
+
+    // Two sculpted uniform chest pockets + button flaps
+    for (const px of [-0.088, 0.088]) {
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.072, 0.012), khakiDarkMat);
+      pocket.position.set(px, 1.155, 0.140);
+      this.bodyGroup.add(pocket);
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 6), brassMat);
+      btn.position.set(px, 1.175, 0.148);
+      this.bodyGroup.add(btn);
+    }
 
     this.shoulderAnchor.position.set(0, 1.4, -0.17);
     this.bodyGroup.add(this.shoulderAnchor);
 
-    const armGeo = new THREE.CylinderGeometry(0.048, 0.038, 0.44, 10);
-    for (const [ax, grp] of [
-      [-0.225, this.armL],
-      [0.225, this.armR],
-    ] as Array<[number, THREE.Group]>) {
-      grp.position.set(ax, 1.36, 0);
-      const sleeve = new THREE.Mesh(armGeo, khakiMat);
-      sleeve.position.y = -0.22;
-      sleeve.castShadow = true;
-      grp.add(sleeve);
+    const silverMat = new THREE.MeshStandardMaterial({ color: 0xd5dce4, metalness: 0.84, roughness: 0.24 });
 
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), skinMat);
-      hand.position.y = -0.45;
-      grp.add(hand);
-      this.bodyGroup.add(grp);
-    }
+    // Articulated Arms + Wristwatch + Handheld Security Torch on Forearm
+    const lArm = buildArticulatedArm({
+      x: -0.205,
+      shoulderY: 1.325,
+      upperMat: khakiMat,
+      forearmMat: khakiMat,
+      skinMat,
+      wristAccessory: { mat: silverMat, type: 'watch' },
+      isLeft: true,
+    });
+    const rArm = buildArticulatedArm({
+      x: 0.205,
+      shoulderY: 1.325,
+      upperMat: khakiMat,
+      forearmMat: khakiMat,
+      skinMat,
+      isLeft: false,
+    });
+    this.armL = lArm.root;
+    this.elbowL = lArm.joint;
+    this.armR = rArm.root;
+    this.elbowR = rArm.joint;
+    this.bodyGroup.add(this.armL, this.armR);
 
-    // Security Torch in right hand
-    const torchBody = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.18, 8), bootMat);
+    // Security Torch held cleanly in right hand
+    const torchBody = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.18, 10), bootMat);
     torchBody.rotation.x = Math.PI / 2;
-    torchBody.position.set(0, -0.45, 0.08);
-    this.armR.add(torchBody);
+    torchBody.position.set(0, -0.22, 0.075);
+    this.elbowR.add(torchBody);
     const torchLens = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.026, 0.022, 0.03, 8),
+      new THREE.CylinderGeometry(0.026, 0.022, 0.03, 10),
       new THREE.MeshBasicMaterial({ color: 0xffe49c }),
     );
     torchLens.rotation.x = Math.PI / 2;
-    torchLens.position.set(0, -0.45, 0.18);
-    this.armR.add(torchLens);
+    torchLens.position.set(0, -0.22, 0.17);
+    this.elbowR.add(torchLens);
 
-    // Head + Handlebar Mustache + Peaked Security Cap
-    this.headGroup.position.set(0, 1.61, 0.015);
+    // Sculpted Head + Peaked Cap + Handlebar Mustache
+    this.headGroup = buildHumanHead({
+      skinMat,
+      hairMat,
+      accentMat: khakiDarkMat,
+      goldMat: brassMat,
+      hairStyle: 'peaked_cap',
+      mustache: 'handlebar',
+      lipColor: 0x91544a,
+    });
+    this.headGroup.position.set(0, 1.60, 0.015);
     this.bodyGroup.add(this.headGroup);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 14), skinMat);
-    head.scale.set(0.96, 1.05, 0.96);
-    head.castShadow = true;
-    this.headGroup.add(head);
-
-    const capCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.118, 0.085, 14), khakiDarkMat);
-    capCrown.position.set(0, 0.085, 0);
-    this.headGroup.add(capCrown);
-
-    const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.026, 14), beltMat);
-    capBand.position.set(0, 0.055, 0);
-    this.headGroup.add(capBand);
-
-    const capVisor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.016, 0.11), beltMat);
-    capVisor.position.set(0, 0.046, 0.1);
-    capVisor.rotation.x = 0.16;
-    this.headGroup.add(capVisor);
-
-    const capEmblem = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), brassMat);
-    capEmblem.position.set(0, 0.09, 0.118);
-    this.headGroup.add(capEmblem);
-
-    const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.024, 0.026), hairMat);
-    mustache.position.set(0, -0.028, 0.114);
-    this.headGroup.add(mustache);
-
-    for (const sx of [-0.036, 0.036]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), new THREE.MeshBasicMaterial({ color: 0x181310 }));
-      eye.position.set(sx, 0.015, 0.112);
-      this.headGroup.add(eye);
-    }
   }
 
   public triggerShaken(duration = 2.6) {
@@ -219,16 +241,41 @@ export class WatchmanNPC {
 
     if (this.mode === 'shaken') {
       this.reactionTimer -= dt;
-      this.bodyGroup.rotation.z = Math.sin(t * 20) * 0.14;
-      this.armL.rotation.x = -2.1 + Math.sin(t * 18) * 0.35;
-      this.armR.rotation.x = -2.1 - Math.sin(t * 18) * 0.35;
+      this.bodyGroup.position.y = Math.abs(Math.sin(t * 15)) * 0.04;
+      this.bodyGroup.rotation.x = 0.22 + Math.sin(t * 16) * 0.08;
+      this.bodyGroup.rotation.z = Math.sin(t * 21) * 0.13;
+      this.headGroup.rotation.set(
+        0.30 + Math.sin(t * 18) * 0.13,
+        Math.sin(t * 22) * 0.34,
+        Math.cos(t * 19) * 0.15,
+      );
+      this.armL.rotation.set(-2.3 + Math.sin(t * 20) * 0.42, 0, -0.26 + Math.cos(t * 16) * 0.16);
+      this.armR.rotation.set(-2.3 - Math.sin(t * 20) * 0.42, 0, 0.26 - Math.cos(t * 16) * 0.16);
+      this.elbowL.rotation.x = -1.75 + Math.sin(t * 22) * 0.26;
+      this.elbowR.rotation.x = -1.75 - Math.sin(t * 22) * 0.26;
+      const st = Math.sin(t * 15);
+      this.legL.rotation.x = st * 0.30;
+      this.legR.rotation.x = -st * 0.30;
+      this.kneeL.rotation.x = Math.max(0.16, -st * 0.34 + 0.24);
+      this.kneeR.rotation.x = Math.max(0.16, st * 0.34 + 0.24);
       if (this.reactionTimer <= 0) {
-        this.bodyGroup.rotation.z = 0;
+        this.bodyGroup.position.y = 0;
+        this.bodyGroup.rotation.set(0, 0, 0);
+        this.headGroup.rotation.set(0, 0, 0);
+        this.armL.rotation.z = 0;
+        this.armR.rotation.z = 0;
         this.mode = brownieOnGroundFloor ? 'alert_chase' : 'patrol';
       }
       return;
     }
+    this.bodyGroup.position.y = THREE.MathUtils.damp(this.bodyGroup.position.y, 0, 10, dt);
+    this.bodyGroup.rotation.x = THREE.MathUtils.damp(this.bodyGroup.rotation.x, 0, 10, dt);
     this.bodyGroup.rotation.z = THREE.MathUtils.damp(this.bodyGroup.rotation.z, 0, 10, dt);
+    this.armL.rotation.z = THREE.MathUtils.damp(this.armL.rotation.z, 0, 10, dt);
+    this.armR.rotation.z = THREE.MathUtils.damp(this.armR.rotation.z, 0, 10, dt);
+    this.headGroup.rotation.x = THREE.MathUtils.damp(this.headGroup.rotation.x, 0, 10, dt);
+    this.headGroup.rotation.y = THREE.MathUtils.damp(this.headGroup.rotation.y, 0, 10, dt);
+    this.headGroup.rotation.z = THREE.MathUtils.damp(this.headGroup.rotation.z, 0, 10, dt);
 
     if (this.investigateTimer > 0) {
       this.investigateTimer = Math.max(0, this.investigateTimer - dt);
@@ -288,15 +335,28 @@ export class WatchmanNPC {
     if (activeSpeed > 0.1) {
       this.walkPhase += dt * 7.2;
       const s = Math.sin(this.walkPhase);
-      this.legL.rotation.x = s * 0.42;
-      this.legR.rotation.x = -s * 0.42;
+      this.legL.rotation.x = s * 0.40;
+      this.legR.rotation.x = -s * 0.40;
+      this.kneeL.rotation.x = Math.max(0.05, -s * 0.42 + 0.1);
+      this.kneeR.rotation.x = Math.max(0.05, s * 0.42 + 0.1);
       this.armL.rotation.x = -s * 0.32;
-      this.armR.rotation.x = this.mode === 'alert_chase' ? -1.35 : -0.75 + s * 0.18;
+      this.armR.rotation.x = this.mode === 'alert_chase' ? -0.68 : -0.35 + s * 0.16;
+      this.elbowL.rotation.x = THREE.MathUtils.damp(this.elbowL.rotation.x, -0.28, 10, dt);
+      this.elbowR.rotation.x = THREE.MathUtils.damp(
+        this.elbowR.rotation.x,
+        this.mode === 'alert_chase' ? -0.78 : -0.62,
+        10,
+        dt,
+      );
     } else {
       this.legL.rotation.x = THREE.MathUtils.damp(this.legL.rotation.x, 0, 10, dt);
       this.legR.rotation.x = THREE.MathUtils.damp(this.legR.rotation.x, 0, 10, dt);
-      this.armL.rotation.x = THREE.MathUtils.damp(this.armL.rotation.x, -0.15, 10, dt);
-      this.armR.rotation.x = THREE.MathUtils.damp(this.armR.rotation.x, -0.85, 10, dt);
+      this.kneeL.rotation.x = THREE.MathUtils.damp(this.kneeL.rotation.x, 0.05, 10, dt);
+      this.kneeR.rotation.x = THREE.MathUtils.damp(this.kneeR.rotation.x, 0.05, 10, dt);
+      this.armL.rotation.x = THREE.MathUtils.damp(this.armL.rotation.x, -0.12, 10, dt);
+      this.armR.rotation.x = THREE.MathUtils.damp(this.armR.rotation.x, -0.45, 10, dt);
+      this.elbowL.rotation.x = THREE.MathUtils.damp(this.elbowL.rotation.x, -0.24, 10, dt);
+      this.elbowR.rotation.x = THREE.MathUtils.damp(this.elbowR.rotation.x, -0.68, 10, dt);
     }
   }
 }

@@ -10,11 +10,13 @@ export interface BrownieAnimInput {
   meowPulse: number;
   pounceCharge: number;
   lookPitch: number;
+  bloodyPaws?: number;
 }
 
 interface LegRig {
   hip: THREE.Group;
   lower: THREE.Group;
+  paw: THREE.Group;
   front: boolean;
   baseX: number;
   baseY: number;
@@ -23,8 +25,13 @@ interface LegRig {
   restLowerX: number;
 }
 
+const BASE_BODY_Y = 0.155;
+const BASE_HEAD_Y = 0.102;
+const BASE_HEAD_Z = 0.174;
+
 /**
- * Sleek, plush domestic ginger cat torso with outward-facing CCW winding.
+ * Reference B: Full, plush, naturally rounded domestic ginger cat torso with outward-facing CCW winding
+ * and C-curve morph target for curled sleep.
  */
 function buildFluffyTorsoGeometry(): THREE.BufferGeometry {
   // [z, centerY, halfWidth, topH, bottomD]
@@ -32,9 +39,9 @@ function buildFluffyTorsoGeometry(): THREE.BufferGeometry {
     [-0.205, 0.015, 0.004, 0.004, 0.004],
     [-0.180, 0.014, 0.062, 0.056, 0.044],
     [-0.122, 0.006, 0.088, 0.078, 0.064], // plush rounded haunches
-    [-0.040, 0.004, 0.078, 0.074, 0.056], // natural slim feline waist
+    [-0.040, 0.004, 0.078, 0.074, 0.056], // natural feline waist
     [0.042, 0.003, 0.090, 0.080, 0.072],  // soft fluffy chest
-    [0.112, 0.018, 0.080, 0.072, 0.064],  // sleek shoulders
+    [0.112, 0.018, 0.080, 0.072, 0.064],  // full shoulders
     [0.160, 0.044, 0.056, 0.052, 0.048],  // natural cat neck
     [0.186, 0.062, 0.004, 0.004, 0.004],
   ];
@@ -88,16 +95,32 @@ function buildFluffyTorsoGeometry(): THREE.BufferGeometry {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+
+  // Mathematical C-curve morph target for curled-up croissant sleep
+  const curlPositions = new Float32Array(positions.length);
+  for (let i = 0; i < positions.length; i += 3) {
+    const px = positions[i];
+    const py = positions[i + 1];
+    const pz = positions[i + 2];
+    const tSpine = THREE.MathUtils.clamp(pz / 0.195, -1, 1);
+    const bendX = (tSpine * tSpine - 0.36) * 0.105;
+    const pullZ = -tSpine * 0.052;
+    const dropY = -Math.abs(tSpine) * 0.008;
+    curlPositions[i] = px * 1.02 + bendX;
+    curlPositions[i + 1] = py * 0.90 + dropY;
+    curlPositions[i + 2] = pz + pullZ;
+  }
+  geo.morphAttributes.position = [new THREE.Float32BufferAttribute(curlPositions, 3)];
   return geo;
 }
 
 /**
- * Cute, smooth fluffy cat head with soft round Persian cheeks and gentle muzzle blend.
- * Seamless UV wrap centered at u = 0.5 on +Z (front face), seam-free at back (-Z).
+ * Reference B head proportions & cheek contour with Reference A's deeper recessed orbital sockets
+ * so Reference A's wide-open amber eyes sit naturally flush without protruding eyelid shells.
  */
 function buildPersianHeadGeometry(): THREE.BufferGeometry {
-  const latSegs = 28;
-  const lonSegs = 40;
+  const latSegs = 30;
+  const lonSegs = 42;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -117,26 +140,26 @@ function buildPersianHeadGeometry(): THREE.BufferGeometry {
       const ny = cosP;
       const nz = sinP * cosT;
 
-      // Balanced cute domestic feline cranium with soft rounded cheeks
+      // Reference B cranium proportions
       let rx = 0.080;
       let ry = 0.068;
       let rz = 0.076;
 
-      // Soft lower cheek fluff (adorable rounded cat face, zero harsh ridges)
+      // Soft lower cheek fluff
       const cheekBand = Math.exp(-Math.pow((ny + 0.14) / 0.34, 2));
       const cheekSide = Math.pow(Math.max(0, Math.abs(nx) - 0.30), 1.2);
       rx += 0.011 * cheekSide * cheekBand;
 
-      // Gentle front facial plane & smooth feline muzzle
-      if (nz > 0.25) {
-        const frontFace = THREE.MathUtils.smoothstep(nz, 0.25, 0.92);
+      // Gentle front facial plane, Reference A recessed orbital sockets & smooth feline muzzle
+      if (nz > 0.24) {
+        const frontFace = THREE.MathUtils.smoothstep(nz, 0.24, 0.92);
 
-        // Very subtle eye sockets so big cute eyes sit naturally without clipping
-        const socketL = Math.exp(-((nx + 0.38) ** 2 + (ny - 0.09) ** 2) / 0.052);
-        const socketR = Math.exp(-((nx - 0.38) ** 2 + (ny - 0.09) ** 2) / 0.052);
-        rz -= 0.005 * (socketL + socketR) * frontFace;
+        // Recessed orbital sockets matching Reference A so open amber eyes nest flush
+        const socketL = Math.exp(-((nx + 0.38) ** 2 + (ny - 0.10) ** 2) / 0.048);
+        const socketR = Math.exp(-((nx - 0.38) ** 2 + (ny - 0.10) ** 2) / 0.048);
+        rz -= 0.013 * (socketL + socketR) * frontFace;
 
-        // Smooth cute nose bridge & snout cushion
+        // Smooth nose bridge & snout cushion
         const bridge = Math.exp(-((nx / 0.15) ** 2 + ((ny - 0.0) / 0.25) ** 2));
         const snoutBox = Math.exp(-((nx / 0.26) ** 2 + ((ny + 0.24) / 0.26) ** 2));
         rz += (0.006 * bridge + 0.011 * snoutBox) * frontFace;
@@ -179,7 +202,7 @@ function buildPersianHeadGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Soft plush chest fluff bib tapering cleanly between the front legs.
+ * Reference B: Soft plush Persian chest fluff bib tapering cleanly between the front legs.
  */
 function buildShaggyManeGeometry(): THREE.BufferGeometry {
   const latSegs = 20;
@@ -237,7 +260,7 @@ function buildShaggyManeGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-/** Handsome broad feline triangular ear with subtle lynx tip */
+/** Handsome broad feline triangular ear with subtle lynx tip (Reference B) */
 function buildCatEarGeometry(scale = 1.0): THREE.ExtrudeGeometry {
   const s = new THREE.Shape();
   s.moveTo(-0.032 * scale, 0);
@@ -258,7 +281,7 @@ function buildCatEarGeometry(scale = 1.0): THREE.ExtrudeGeometry {
   return geo;
 }
 
-/** Cute rounded inverted-triangle cat nose */
+/** Cute rounded inverted-triangle cat nose (Reference B) */
 function buildCatNoseGeometry(): THREE.ExtrudeGeometry {
   const s = new THREE.Shape();
   s.moveTo(-0.010, 0.0048);
@@ -286,6 +309,7 @@ export class BrownieCat {
 
   private readonly bodyRig = new THREE.Group();
   private readonly torsoVisualGroup = new THREE.Group();
+  private readonly torsoMesh: THREE.Mesh;
   private readonly headGroup = new THREE.Group();
   private readonly pelvisGroup = new THREE.Group();
   private readonly legs: LegRig[] = [];
@@ -296,14 +320,25 @@ export class BrownieCat {
   private readonly eyeHolderR = new THREE.Group();
   private readonly upperLidL = new THREE.Group();
   private readonly upperLidR = new THREE.Group();
+  private readonly openEyeLashes: THREE.Mesh[] = [];
   private readonly jawGroup = new THREE.Group();
   private readonly ruffGroup = new THREE.Group();
   private readonly shadowDisc: THREE.Mesh | null = null;
-  private readonly pupilUniform = { value: 0.64 };
+  private readonly pupilUniform = { value: 0.62 };
+  private readonly bloodPawMeshes: THREE.Mesh[] = [];
+  private readonly bloodPawMat = new THREE.MeshStandardMaterial({
+    color: 0x8f0b14,
+    roughness: 0.34,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
 
   private gaitTime = 0;
   private idleBlinkTimer = 2.8;
   private blinkAmount = 0;
+  private stretchYawnClock = 0;
+  private pounceClock = 0;
 
   constructor(
     bodyFurTex: THREE.Texture,
@@ -313,6 +348,7 @@ export class BrownieCat {
     contactShadowTex?: THREE.Texture,
     ruffFurTex?: THREE.Texture,
     furBumpTex?: THREE.Texture,
+    _limbFurTex?: THREE.Texture,
   ) {
     this.root.name = 'BrownieCat';
     this.root.scale.setScalar(0.86);
@@ -330,6 +366,7 @@ export class BrownieCat {
       this.root.add(this.shadowDisc);
     }
 
+    // Reference B rich, plush orange-ginger coat materials
     const bodyCoatMat = new THREE.MeshStandardMaterial({
       map: bodyFurTex,
       bumpMap: furBumpTex ?? null,
@@ -393,17 +430,24 @@ export class BrownieCat {
     });
 
     const eyeLinerMat = new THREE.MeshStandardMaterial({
-      color: 0x261409,
-      roughness: 0.35,
+      color: 0x1a0d05,
+      roughness: 0.32,
     });
 
-    // Adorable, soulful, big glossy honey-amber cat eyes with double specular catchlights
+    // Fur-matched lid shell strictly hidden when eyes are open (only used on blinks & sleep_side / sleep_curl)
+    const sleepLidMat = new THREE.MeshStandardMaterial({
+      map: ruffFurTex ?? null,
+      color: 0xe8ad66,
+      roughness: 0.90,
+    });
+
+    // Reference A Eyes: Large, round, open honey-amber eyes with crisp dark pupils & catchlights
     const eyeballMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      roughness: 0.06,
+      roughness: 0.04,
       metalness: 0.0,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      clearcoatRoughness: 0.025,
     });
     eyeballMat.onBeforeCompile = (shader) => {
       shader.uniforms.uPupilWidth = this.pupilUniform;
@@ -435,31 +479,31 @@ uniform float uPupilWidth;`,
   float frontMask = smoothstep(-0.001, 0.002, vEyeLocal.z);
 
   float eAngle = atan(ep.y, ep.x);
-  float fibers = 0.90 + 0.10 * sin(eAngle * 24.0 + sin(er * 10.0) * 1.1);
-  vec3 innerHoney = vec3(0.95, 0.62, 0.18);
-  vec3 midAmber = vec3(0.68, 0.34, 0.07);
-  vec3 outerLimbal = vec3(0.14, 0.06, 0.02);
+  float fibers = 0.91 + 0.09 * sin(eAngle * 26.0 + sin(er * 11.0) * 1.15);
+  vec3 innerHoney = vec3(0.98, 0.62, 0.14);
+  vec3 midAmber = vec3(0.68, 0.30, 0.05);
+  vec3 outerLimbal = vec3(0.10, 0.045, 0.02);
 
-  vec3 irisCol = mix(innerHoney, midAmber, smoothstep(0.24, 0.66, er));
+  vec3 irisCol = mix(innerHoney, midAmber, smoothstep(0.30, 0.72, er));
   irisCol *= fibers;
-  irisCol = mix(irisCol, outerLimbal, smoothstep(0.72, 0.90, er));
+  irisCol = mix(irisCol, outerLimbal, smoothstep(0.76, 0.92, er));
 
-  // Soft cute round-almond pupil
-  float pyNorm = ep.y / 0.74;
+  // Clearly defined, naturally dark rounded-oval feline pupil
+  float pyNorm = ep.y / 0.78;
   float ay = clamp(abs(pyNorm), 0.0, 1.0);
-  float halfW = uPupilWidth * sqrt(max(0.01, 1.0 - ay * ay * 0.78));
-  float slitDist = length(vec2(ep.x / max(0.08, halfW), pyNorm));
-  float pupilMask = (1.0 - smoothstep(0.86, 1.02, slitDist)) * frontMask;
+  float halfW = uPupilWidth * sqrt(max(0.02, 1.0 - ay * ay * 0.60));
+  float pupilDist = length(vec2(ep.x / max(0.10, halfW), pyNorm));
+  float pupilMask = (1.0 - smoothstep(0.84, 0.99, pupilDist)) * frontMask;
 
-  vec3 rimDark = vec3(0.09, 0.04, 0.02);
+  vec3 rimDark = vec3(0.07, 0.03, 0.012);
   vec3 eyeCol = mix(irisCol, rimDark, smoothstep(0.86, 0.96, er));
   eyeCol = mix(eyeCol, rimDark, 1.0 - frontMask);
-  eyeCol = mix(eyeCol, vec3(0.014, 0.010, 0.010), pupilMask);
+  eyeCol = mix(eyeCol, vec3(0.010, 0.008, 0.010), pupilMask);
 
-  // Cute glossy double catchlight sparkles
-  float catchMain = (1.0 - smoothstep(0.06, 0.17, length(ep - vec2(-0.27, 0.27)))) * frontMask;
-  float catchSub = (1.0 - smoothstep(0.03, 0.09, length(ep - vec2(0.23, -0.22)))) * frontMask;
-  eyeCol = mix(eyeCol, vec3(1.0, 0.98, 0.94), max(catchMain * 0.90, catchSub * 0.55));
+  // Crisp realistic corneal catchlights
+  float catchMain = (1.0 - smoothstep(0.06, 0.16, length(ep - vec2(-0.28, 0.30)))) * frontMask;
+  float catchSub = (1.0 - smoothstep(0.03, 0.09, length(ep - vec2(0.24, -0.22)))) * frontMask;
+  eyeCol = mix(eyeCol, vec3(1.0, 0.99, 0.95), max(catchMain * 0.95, catchSub * 0.58));
 
   diffuseColor.rgb = eyeCol;
 }`,
@@ -471,35 +515,35 @@ uniform float uPupilWidth;`,
   vec2 ep = vEyeLocal.xy / 0.0175;
   float er = length(ep);
   float frontMask = smoothstep(-0.001, 0.002, vEyeLocal.z);
-  float pyNorm = ep.y / 0.74;
+  float pyNorm = ep.y / 0.78;
   float ay = clamp(abs(pyNorm), 0.0, 1.0);
-  float halfW = uPupilWidth * sqrt(max(0.01, 1.0 - ay * ay * 0.78));
-  float slitDist = length(vec2(ep.x / max(0.08, halfW), pyNorm));
-  float pupilMask = (1.0 - smoothstep(0.86, 1.02, slitDist)) * frontMask;
-  float irisGlowMask = (1.0 - smoothstep(0.58, 0.86, er)) * (1.0 - pupilMask) * frontMask;
-  totalEmissiveRadiance += vec3(0.75, 0.42, 0.10) * irisGlowMask * 0.24;
+  float halfW = uPupilWidth * sqrt(max(0.02, 1.0 - ay * ay * 0.60));
+  float pupilDist = length(vec2(ep.x / max(0.10, halfW), pyNorm));
+  float pupilMask = (1.0 - smoothstep(0.84, 0.99, pupilDist)) * frontMask;
+  float irisGlowMask = (1.0 - smoothstep(0.62, 0.88, er)) * (1.0 - pupilMask) * frontMask;
+  totalEmissiveRadiance += vec3(0.78, 0.42, 0.08) * irisGlowMask * 0.22;
 }`,
         );
     };
 
     const whiskerMat = new THREE.MeshStandardMaterial({ color: 0xfcf4e8, roughness: 0.42 });
 
-    // Pivot sits at natural sleek domestic cat standing height (~0.155m above ground)
-    this.bodyRig.position.set(0, 0.155, 0);
+    // Pivot sits at Reference B natural standing height (0.155m)
+    this.bodyRig.position.set(0, BASE_BODY_Y, 0);
     this.root.add(this.bodyRig);
     this.bodyRig.add(this.torsoVisualGroup);
 
-    // 1. Sleek Plush Ginger Cat Torso
+    // 1. Reference B: Plush Ginger Cat Torso
     const torsoGeo = buildFluffyTorsoGeometry();
-    const torso = new THREE.Mesh(torsoGeo, bodyCoatMat);
-    torso.castShadow = true;
-    torso.receiveShadow = true;
-    this.torsoVisualGroup.add(torso);
+    this.torsoMesh = new THREE.Mesh(torsoGeo, bodyCoatMat);
+    this.torsoMesh.castShadow = true;
+    this.torsoMesh.receiveShadow = true;
+    this.torsoVisualGroup.add(this.torsoMesh);
 
     this.pelvisGroup.position.set(0, 0.022, -0.172);
     this.bodyRig.add(this.pelvisGroup);
 
-    // 2. Soft Plush Persian Chest Fluff Bib (no spiky collar)
+    // 2. Reference B: Soft Plush Persian Chest Fluff Bib
     this.ruffGroup.position.set(0, 0.048, 0.134);
     this.bodyRig.add(this.ruffGroup);
 
@@ -510,15 +554,15 @@ uniform float uPupilWidth;`,
     chestManeMesh.receiveShadow = true;
     this.ruffGroup.add(chestManeMesh);
 
-    // 3. Cute Smooth Persian Cat Head
-    this.headGroup.position.set(0, 0.102, 0.174);
+    // 3. Reference B: Smooth Persian Cat Head + Reference A Open Amber Eyes
+    this.headGroup.position.set(0, BASE_HEAD_Y, BASE_HEAD_Z);
     this.bodyRig.add(this.headGroup);
 
     const headMesh = new THREE.Mesh(buildPersianHeadGeometry(), faceCoatMat);
     headMesh.castShadow = true;
     this.headGroup.add(headMesh);
 
-    // Cute tucked ':3' whisker pads blending softly into the muzzle
+    // Cute tucked whisker pads blending softly into the muzzle (Reference B)
     for (const side of [-1, 1]) {
       const pad = new THREE.Mesh(new THREE.SphereGeometry(0.0165, 14, 10), warmOrangeAmberMat);
       pad.position.set(side * 0.0135, -0.019, 0.070);
@@ -527,7 +571,7 @@ uniform float uPupilWidth;`,
       this.headGroup.add(pad);
     }
 
-    // Soft cute chin tucked cleanly beneath the whisker pads
+    // Soft cute chin tucked cleanly beneath the whisker pads (Reference B)
     this.jawGroup.position.set(0, -0.032, 0.062);
     this.headGroup.add(this.jawGroup);
     const chin = new THREE.Mesh(new THREE.SphereGeometry(0.0145, 12, 10), warmOrangeAmberMat);
@@ -537,51 +581,57 @@ uniform float uPupilWidth;`,
     this.mouthAnchor.position.set(0, -0.025, 0.098);
     this.headGroup.add(this.mouthAnchor);
 
-    // Cute tiny dusty-pink triangle nose
+    // Cute tiny dusty-pink triangle nose (Reference B)
     const nose = new THREE.Mesh(buildCatNoseGeometry(), noseMat);
     nose.scale.setScalar(0.88);
     nose.position.set(0, -0.009, 0.090);
     this.headGroup.add(nose);
 
-    // Big, Sweet, Open Cute Amber Eyes
+    // Reference A Eyes: Wide-open, alert honey-amber eyes recessed cleanly into Reference B's head sockets
     const buildCatEye = (side: number, eyeHolder: THREE.Group, upperLid: THREE.Group) => {
-      eyeHolder.position.set(side * 0.0305, 0.010, 0.0685);
-      eyeHolder.rotation.y = side * 0.18;
-      eyeHolder.scale.set(1.02, 1.02, 0.88);
+      eyeHolder.position.set(side * 0.0305, 0.0085, 0.0575);
+      eyeHolder.rotation.y = side * 0.17;
+      eyeHolder.scale.set(1.03, 1.03, 0.80);
 
-      const eyeSphere = new THREE.Mesh(new THREE.SphereGeometry(0.0175, 28, 22), eyeballMat);
+      const eyeSphere = new THREE.Mesh(new THREE.SphereGeometry(0.0175, 30, 24), eyeballMat);
       eyeHolder.add(eyeSphere);
 
-      const upperLidShell = new THREE.Mesh(
-        new THREE.SphereGeometry(0.0186, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.50),
-        richGingerMat,
-      );
-      upperLid.add(upperLidShell);
       const upperLash = new THREE.Mesh(
-        new THREE.TorusGeometry(0.0187, 0.00075, 6, 22, Math.PI),
+        new THREE.TorusGeometry(0.0177, 0.00072, 6, 24, Math.PI * 1.06),
         eyeLinerMat,
       );
-      upperLash.rotation.x = Math.PI / 2;
-      upperLid.add(upperLash);
-      upperLid.rotation.x = -0.80;
-      upperLid.rotation.z = side * 0.02;
-      eyeHolder.add(upperLid);
+      upperLash.rotation.x = Math.PI * 0.12;
+      upperLash.rotation.z = side * 0.10;
+      upperLash.position.z = 0.0012;
+      eyeHolder.add(upperLash);
+      this.openEyeLashes.push(upperLash);
 
-      const lowerLid = new THREE.Group();
-      const lowerLidShell = new THREE.Mesh(
-        new THREE.SphereGeometry(0.0185, 24, 10, 0, Math.PI * 2, Math.PI * 0.50, Math.PI * 0.50),
-        warmOrangeAmberMat,
-      );
-      lowerLid.add(lowerLidShell);
       const lowerLash = new THREE.Mesh(
-        new THREE.TorusGeometry(0.0186, 0.0006, 6, 22, Math.PI),
+        new THREE.TorusGeometry(0.0176, 0.00052, 6, 18, Math.PI * 0.84),
         eyeLinerMat,
       );
-      lowerLash.rotation.x = Math.PI / 2;
-      lowerLid.add(lowerLash);
-      lowerLid.rotation.x = 0.84;
-      lowerLid.rotation.z = side * 0.02;
-      eyeHolder.add(lowerLid);
+      lowerLash.rotation.x = -Math.PI * 0.08;
+      lowerLash.rotation.z = Math.PI + side * 0.08;
+      lowerLash.position.z = 0.0010;
+      eyeHolder.add(lowerLash);
+      this.openEyeLashes.push(lowerLash);
+
+      const sleepShell = new THREE.Mesh(
+        new THREE.SphereGeometry(0.0182, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.74),
+        sleepLidMat,
+      );
+      upperLid.add(sleepShell);
+      const sleepCrease = new THREE.Mesh(
+        new THREE.TorusGeometry(0.0184, 0.00070, 6, 22, Math.PI * 0.86),
+        eyeLinerMat,
+      );
+      sleepCrease.rotation.x = Math.PI * 0.42;
+      sleepCrease.position.z = 0.0006;
+      upperLid.add(sleepCrease);
+      upperLid.visible = false;
+      upperLid.rotation.x = -1.48;
+      upperLid.rotation.z = side * 0.04;
+      eyeHolder.add(upperLid);
 
       this.headGroup.add(eyeHolder);
     };
@@ -589,7 +639,7 @@ uniform float uPupilWidth;`,
     buildCatEye(-1, this.eyeHolderL, this.upperLidL);
     buildCatEye(1, this.eyeHolderR, this.upperLidR);
 
-    // Cute Pointed Triangular Ears with Golden-Cream Furnishings & Ear Tip Tufts
+    // Reference B Pointed Triangular Ears with Golden-Cream Furnishings & Ear Tip Tufts
     const earOuterGeo = buildCatEarGeometry(0.95);
     const earInnerGeo = buildCatEarGeometry(0.58);
     const lynxTipGeo = new THREE.ConeGeometry(0.0036, 0.016, 6);
@@ -626,7 +676,7 @@ uniform float uPupilWidth;`,
     buildEar(-1, this.earL);
     buildEar(1, this.earR);
 
-    // Long Softly Curving White Whiskers rooted cleanly in whisker pads
+    // Long Softly Curving White Whiskers rooted cleanly in whisker pads (Reference B)
     const whiskerGeo = new THREE.CylinderGeometry(0.00022, 0.00065, 0.088, 4);
     whiskerGeo.translate(0, 0.044, 0);
     for (const side of [-1, 1]) {
@@ -639,7 +689,7 @@ uniform float uPupilWidth;`,
       }
     }
 
-    // 4. Clean Proportional Cat Legs & Soft Paws
+    // 4. Reference B: Clean Proportional Cat Legs & Soft Paws
     const legSpecs: Array<[number, number, number, boolean]> = [
       [-0.052, -0.010, 0.098, true],
       [0.052, -0.010, 0.098, true],
@@ -676,16 +726,42 @@ uniform float uPupilWidth;`,
       ankle.castShadow = true;
       lower.add(ankle);
 
+      const pawGroup = new THREE.Group();
+      pawGroup.position.set(0, -0.058, 0);
+      lower.add(pawGroup);
+
       const paw = new THREE.Mesh(new THREE.SphereGeometry(0.027, 12, 10), warmOrangeAmberMat);
-      paw.position.set(0, -0.058, 0.012);
+      paw.position.set(0, 0, 0.012);
       paw.scale.set(1.06, 0.62, 1.24);
       paw.castShadow = true;
-      lower.add(paw);
+      pawGroup.add(paw);
+
+      if (isFront) {
+        const bloodPawOverlay = new THREE.Mesh(
+          new THREE.SphereGeometry(0.0276, 10, 8),
+          this.bloodPawMat,
+        );
+        bloodPawOverlay.position.set(0, -0.001, 0.014);
+        bloodPawOverlay.scale.set(1.08, 0.64, 1.27);
+        bloodPawOverlay.visible = false;
+        pawGroup.add(bloodPawOverlay);
+        this.bloodPawMeshes.push(bloodPawOverlay);
+
+        const bloodAnkleCuff = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.0246, 0.016, 6, 10),
+          this.bloodPawMat,
+        );
+        bloodAnkleCuff.position.set(0, -0.044, 0.002);
+        bloodAnkleCuff.visible = false;
+        lower.add(bloodAnkleCuff);
+        this.bloodPawMeshes.push(bloodAnkleCuff);
+      }
 
       this.bodyRig.add(hip);
       this.legs.push({
         hip,
         lower,
+        paw: pawGroup,
         front: isFront,
         baseX: lx,
         baseY: ly,
@@ -695,7 +771,7 @@ uniform float uPupilWidth;`,
       });
     }
 
-    // 5. Lush Continuous Bottlebrush Ginger Plume Tail
+    // 5. Reference B: Lush Continuous Bottlebrush Ginger Plume Tail
     let parentObj: THREE.Object3D = this.pelvisGroup;
     for (let i = 0; i < 10; i++) {
       const seg = new THREE.Group();
@@ -718,26 +794,64 @@ uniform float uPupilWidth;`,
 
   public update(dt: number, input: BrownieAnimInput) {
     const t = performance.now() * 0.001;
-    const { action, speed, isMidnight, isPurring, isCatnip, meowPulse, pounceCharge, lookPitch } = input;
+    const {
+      action,
+      speed,
+      isMidnight,
+      isPurring,
+      isCatnip,
+      meowPulse,
+      pounceCharge,
+      lookPitch,
+      bloodyPaws = 0,
+    } = input;
+
+    if (action === 'stretch_yawn') {
+      this.stretchYawnClock += dt;
+    } else {
+      this.stretchYawnClock = 0;
+    }
+    if (action === 'pounce_attack') {
+      this.pounceClock += dt;
+    } else {
+      this.pounceClock = 0;
+    }
+
+    const showBlood = bloodyPaws > 0.01;
+    this.bloodPawMat.opacity = showBlood ? Math.min(0.86, 0.35 + bloodyPaws * 0.55) : 0;
+    for (let i = 0; i < this.bloodPawMeshes.length; i++) {
+      this.bloodPawMeshes[i].visible = showBlood;
+    }
 
     if (this.shadowDisc) {
       this.shadowDisc.visible = action !== 'curtain_climb' && action !== 'shoulder_goblin' && action !== 'sit_in';
-      const sScale = action === 'jump' ? 0.68 : action === 'loaf' ? 1.14 : 1.0;
+      const sScale =
+        action === 'jump'
+          ? 0.68
+          : action === 'loaf' || action === 'sprawl' || action === 'sleep_side' || action === 'sleep_curl'
+            ? 1.14
+            : 1.0;
       this.shadowDisc.scale.setScalar(sScale);
     }
 
+    // Reference A eye behavior: wide open and alert unless blinking briefly or sleeping
     this.idleBlinkTimer -= dt;
     if (this.idleBlinkTimer <= 0) {
       this.blinkAmount = 1;
-      this.idleBlinkTimer = 2.6 + Math.random() * 3.4;
+      this.idleBlinkTimer = 2.8 + Math.random() * 3.6;
     }
-    this.blinkAmount = Math.max(0, this.blinkAmount - dt * 6.8);
+    this.blinkAmount = Math.max(0, this.blinkAmount - dt * 7.2);
 
-    const happySquint =
-      action === 'loaf' || action === 'knead' || action === 'groom' || isPurring;
-    const openLidAngle = happySquint ? -0.44 : -0.80;
-    const targetLidRotX = THREE.MathUtils.lerp(openLidAngle, 0.42, this.blinkAmount);
-    this.upperLidL.rotation.x = THREE.MathUtils.damp(this.upperLidL.rotation.x, targetLidRotX, 18, dt);
+    const sleepingEyesClosed = action === 'sleep_side' || action === 'sleep_curl';
+    const lidClosedAmount = sleepingEyesClosed ? 1.0 : this.blinkAmount;
+    const showLids = lidClosedAmount > 0.06;
+    this.upperLidL.visible = showLids;
+    this.upperLidR.visible = showLids;
+    for (const lash of this.openEyeLashes) {
+      lash.visible = lidClosedAmount < 0.35;
+    }
+    const targetLidRotX = showLids ? THREE.MathUtils.lerp(-1.35, 0.38, lidClosedAmount) : -1.48;
+    this.upperLidL.rotation.x = THREE.MathUtils.damp(this.upperLidL.rotation.x, targetLidRotX, 16, dt);
     this.upperLidR.rotation.x = this.upperLidL.rotation.x;
 
     const extraDilated =
@@ -747,32 +861,43 @@ uniform float uPupilWidth;`,
       action === 'peek' ||
       action === 'pounce_charge' ||
       action === 'pounce_attack' ||
+      action === 'shoulder_goblin' ||
       action === 'scratch' ||
       action === 'zoomies' ||
       action === 'wall_stare' ||
       action === 'curtain_climb';
-    const targetPupilW = extraDilated ? 0.80 : 0.64;
+    const targetPupilW = extraDilated ? 0.74 : 0.62;
     this.pupilUniform.value = THREE.MathUtils.damp(this.pupilUniform.value, targetPupilW, 7.5, dt);
 
+    const yawnArc =
+      action === 'stretch_yawn'
+        ? Math.sin(THREE.MathUtils.clamp((this.stretchYawnClock - 0.35) / 1.15, 0, 1) * Math.PI) * 0.56
+        : 0;
     const jawOpen =
       action === 'drink'
         ? Math.max(0, Math.sin(t * 11.5)) * 0.32
         : action === 'groom'
           ? Math.max(0, Math.sin(t * 6.5)) * 0.24
-          : meowPulse * 0.45;
+          : action === 'pounce_attack'
+            ? 0.48
+            : action === 'shoulder_goblin'
+              ? 0.28 + Math.max(0, Math.sin(t * 16)) * 0.22
+              : Math.max(meowPulse * 0.45, yawnArc);
     this.jawGroup.rotation.x = THREE.MathUtils.damp(this.jawGroup.rotation.x, jawOpen, 18, dt);
 
-    let bodyY = 0.155;
+    let bodyY = BASE_BODY_Y;
     let bodyPitch = 0;
     let bodyRoll = 0;
     let torsoScaleX = 1.0;
     let torsoScaleY = 1.0;
     let torsoScaleZ = 1.0;
-    let headY = 0.102;
-    let headZ = 0.174;
+    let headY = BASE_HEAD_Y;
+    let headZ = BASE_HEAD_Z;
     let headPitch = THREE.MathUtils.clamp(-lookPitch * 0.42, -0.42, 0.38);
     let headYaw = 0;
+    let headRoll = 0;
     let ruffScale = 1.0;
+    let curlAmount = 0;
 
     if (action === 'loaf') {
       bodyY = 0.072;
@@ -813,12 +938,15 @@ uniform float uPupilWidth;`,
       headZ = 0.172;
       headPitch = 0.42 + Math.sin(t * 11.5) * 0.12;
     } else if (action === 'pounce_attack') {
-      bodyY = 0.185;
-      bodyPitch = -0.30;
-      headY = 0.100;
-      headZ = 0.172;
-      headPitch = -0.14;
-      ruffScale = 1.08;
+      const swipeCycle = Math.sin(this.pounceClock * 26);
+      bodyY = 0.195 + Math.max(0, Math.sin(this.pounceClock * 16)) * 0.035;
+      bodyPitch = -0.34 + swipeCycle * 0.08;
+      bodyRoll = swipeCycle * 0.14;
+      torsoScaleZ = 1.08;
+      headY = 0.096;
+      headZ = 0.178;
+      headPitch = -0.18;
+      ruffScale = 1.10;
     } else if (action === 'sit_in') {
       bodyY = 0.084;
       bodyPitch = -0.64;
@@ -847,13 +975,72 @@ uniform float uPupilWidth;`,
       bodyPitch = -1.12;
       headPitch = 0.50;
     } else if (action === 'shoulder_goblin') {
-      bodyY = 0.132;
-      bodyPitch = 0.12;
-      headPitch = -0.12;
+      bodyY = 0.102 + Math.abs(Math.sin(t * 16)) * 0.016;
+      bodyPitch = 0.34 + Math.sin(t * 18) * 0.10;
+      bodyRoll = Math.sin(t * 22) * 0.14;
+      headY = 0.108;
+      headZ = 0.176;
+      headPitch = -0.22 + Math.sin(t * 16) * 0.08;
+      headYaw = Math.sin(t * 13) * 0.22;
+      ruffScale = 1.09;
     } else if (action === 'wall_stare') {
       bodyY = 0.152;
       bodyPitch = -0.24;
       headPitch = -0.32;
+    } else if (action === 'rest_chin') {
+      const breath = Math.sin(t * 1.65) * 0.022;
+      bodyY = 0.068;
+      bodyPitch = 0.03;
+      torsoScaleX = 1.04 + breath * 0.5;
+      torsoScaleY = 0.90 - breath;
+      torsoScaleZ = 1.02;
+      headY = 0.042;
+      headZ = 0.188;
+      headPitch = 0.14;
+    } else if (action === 'sleep_side') {
+      const deepBreath = Math.sin(t * 1.15) * 0.032;
+      bodyY = 0.094;
+      bodyRoll = 1.62;
+      torsoScaleX = 1.02 + deepBreath;
+      torsoScaleY = 0.94 - deepBreath * 0.6;
+      torsoScaleZ = 1.02;
+      headY = 0.084;
+      headZ = 0.172;
+      headPitch = 0.14;
+      headYaw = -0.18;
+      headRoll = -0.28;
+    } else if (action === 'sprawl') {
+      const breath = Math.sin(t * 1.45) * 0.026;
+      bodyY = 0.066;
+      torsoScaleX = 1.08 + breath * 0.4;
+      torsoScaleY = 0.84 - breath;
+      torsoScaleZ = 1.04;
+      headY = 0.038;
+      headZ = 0.192;
+      headPitch = 0.14;
+      headRoll = 0.12;
+    } else if (action === 'sleep_curl') {
+      const deepBreath = Math.sin(t * 1.05) * 0.028;
+      bodyY = 0.064;
+      bodyRoll = 0.14;
+      curlAmount = 0.90;
+      torsoScaleX = 1.03 + deepBreath;
+      torsoScaleY = 0.90 - deepBreath * 0.5;
+      torsoScaleZ = 0.96;
+      headY = 0.062;
+      headZ = 0.132;
+      headPitch = 0.30;
+      headYaw = 0.86;
+      headRoll = 0.22;
+    } else if (action === 'stretch_yawn') {
+      const bowProgress = Math.sin(THREE.MathUtils.clamp(this.stretchYawnClock / 1.85, 0, 1) * Math.PI);
+      bodyY = 0.138 - bowProgress * 0.024;
+      bodyPitch = 0.28 * bowProgress;
+      torsoScaleZ = 1.0 + bowProgress * 0.10;
+      headY = 0.084 - bowProgress * 0.018;
+      headZ = 0.182 + bowProgress * 0.012;
+      headPitch = -0.24 * bowProgress;
+      ruffScale = 1.04;
     }
 
     if (action === 'zoomies' || isCatnip) ruffScale = 1.1;
@@ -880,15 +1067,26 @@ uniform float uPupilWidth;`,
     this.torsoVisualGroup.scale.x = THREE.MathUtils.damp(this.torsoVisualGroup.scale.x, torsoScaleX, 12, dt);
     this.torsoVisualGroup.scale.y = THREE.MathUtils.damp(this.torsoVisualGroup.scale.y, torsoScaleY, 12, dt);
     this.torsoVisualGroup.scale.z = THREE.MathUtils.damp(this.torsoVisualGroup.scale.z, torsoScaleZ, 12, dt);
+    if (this.torsoMesh.morphTargetInfluences) {
+      this.torsoMesh.morphTargetInfluences[0] = THREE.MathUtils.damp(
+        this.torsoMesh.morphTargetInfluences[0],
+        curlAmount,
+        9,
+        dt,
+      );
+    }
     this.headGroup.position.y = THREE.MathUtils.damp(this.headGroup.position.y, headY, 12, dt);
     this.headGroup.position.z = THREE.MathUtils.damp(this.headGroup.position.z, headZ, 12, dt);
     this.headGroup.rotation.x = THREE.MathUtils.damp(this.headGroup.rotation.x, headPitch, 12, dt);
     this.headGroup.rotation.y = THREE.MathUtils.damp(this.headGroup.rotation.y, headYaw, 12, dt);
+    this.headGroup.rotation.z = THREE.MathUtils.damp(this.headGroup.rotation.z, headRoll, 12, dt);
     this.ruffGroup.scale.setScalar(THREE.MathUtils.damp(this.ruffGroup.scale.x, ruffScale, 10, dt));
 
     this.legs.forEach((leg, idx) => {
       let targetHipX = leg.restHipX;
+      let targetHipZ = 0;
       let targetLowerX = leg.restLowerX;
+      let targetPawX = 0;
       let targetScale = 1;
       let targetPosX = leg.baseX;
       let targetPosY = leg.baseY;
@@ -938,8 +1136,30 @@ uniform float uPupilWidth;`,
         targetHipX = leg.front ? 0.36 : -0.32;
         targetLowerX = leg.front ? -0.36 : 0.52;
       } else if (action === 'pounce_attack') {
-        targetHipX = leg.front ? -1.25 : 0.72;
-        targetLowerX = leg.front ? 0.25 : 0.25;
+        if (leg.front) {
+          const swatPhase = idx === 0 ? this.pounceClock * 26 : this.pounceClock * 26 + Math.PI;
+          targetHipX = -1.42 + Math.sin(swatPhase) * 0.48;
+          targetLowerX = 0.18 + Math.max(0, Math.cos(swatPhase)) * 0.42;
+          targetHipZ = idx === 0 ? 0.14 : -0.14;
+          targetPawX = 0.36;
+        } else {
+          targetHipX = 0.82;
+          targetLowerX = 0.22;
+        }
+      } else if (action === 'shoulder_goblin') {
+        if (leg.front) {
+          // Rapid alternating head/ear bats while clinging on human's shoulders
+          const batPhase = idx === 0 ? t * 24 : t * 24 + Math.PI;
+          targetHipX = -1.28 + Math.sin(batPhase) * 0.56;
+          targetLowerX = 0.35 + Math.cos(batPhase) * 0.38;
+          targetHipZ = idx === 0 ? -0.18 : 0.18;
+          targetPawX = 0.32;
+        } else {
+          // Hind legs grip inward around neck/back shoulders
+          targetHipX = -0.78;
+          targetLowerX = 0.92;
+          targetHipZ = idx === 2 ? -0.34 : 0.34;
+        }
       } else if (action === 'sit_in') {
         if (leg.front) {
           targetHipX = 0.62;
@@ -969,10 +1189,73 @@ uniform float uPupilWidth;`,
       } else if (action === 'crouch' || action === 'peek' || action === 'pounce_charge') {
         targetHipX = leg.front ? -0.55 : -0.75;
         targetLowerX = leg.front ? 0.75 : 1.05;
+      } else if (action === 'rest_chin') {
+        if (leg.front) {
+          targetHipX = -1.36;
+          targetLowerX = -0.14;
+          targetPawX = 1.48;
+          targetPosY = -0.022;
+          targetPosZ = 0.106;
+        } else {
+          targetHipX = -1.35;
+          targetLowerX = 1.35;
+          targetScale = 0.34;
+          targetPosY = 0.008;
+        }
+      } else if (action === 'sleep_side') {
+        const isUpperSide = idx === 1 || idx === 3;
+        if (leg.front) {
+          targetHipX = isUpperSide ? -0.68 : -0.78;
+          targetLowerX = isUpperSide ? 0.82 : 0.78;
+          targetPawX = 0.22;
+          targetHipZ = isUpperSide ? -0.44 : -0.06;
+          targetPosY = isUpperSide ? -0.008 : -0.012;
+        } else {
+          targetHipX = isUpperSide ? -0.50 : -0.58;
+          targetLowerX = isUpperSide ? 0.90 : 0.86;
+          targetPawX = 0.20;
+          targetHipZ = isUpperSide ? -0.36 : -0.06;
+          targetPosY = isUpperSide ? -0.006 : -0.010;
+        }
+        targetScale = 0.92;
+      } else if (action === 'sprawl') {
+        if (leg.front) {
+          targetHipX = -1.32;
+          targetLowerX = -0.14;
+          targetPawX = 1.44;
+          targetPosZ = 0.106;
+          targetPosY = -0.022;
+        } else {
+          targetHipX = 1.32;
+          targetLowerX = 0.18;
+          targetPawX = -1.48;
+          targetPosZ = -0.132;
+          targetPosY = -0.022;
+        }
+      } else if (action === 'sleep_curl') {
+        targetHipX = leg.front ? 1.35 : -1.35;
+        targetLowerX = leg.front ? -1.35 : 1.35;
+        targetScale = 0.22;
+        targetPosX = Math.sign(leg.baseX) * 0.022 + 0.014;
+        targetPosY = 0.012;
+      } else if (action === 'stretch_yawn') {
+        if (leg.front) {
+          targetHipX = -1.08;
+          targetLowerX = 0.08;
+          targetPawX = 0.72;
+          targetPosZ = 0.106;
+          targetPosY = -0.016;
+        } else {
+          targetHipX = -0.26;
+          targetLowerX = 0.42;
+          targetPawX = -0.18;
+        }
       }
 
       leg.hip.rotation.x = THREE.MathUtils.damp(leg.hip.rotation.x, targetHipX, 16, dt);
+      leg.hip.rotation.z = THREE.MathUtils.damp(leg.hip.rotation.z, targetHipZ, 16, dt);
       leg.lower.rotation.x = THREE.MathUtils.damp(leg.lower.rotation.x, targetLowerX, 16, dt);
+      leg.paw.rotation.x = THREE.MathUtils.damp(leg.paw.rotation.x, targetPawX, 16, dt);
       leg.hip.scale.x = THREE.MathUtils.damp(leg.hip.scale.x, targetScale, 14, dt);
       leg.hip.scale.y = THREE.MathUtils.damp(leg.hip.scale.y, targetScale, 14, dt);
       leg.hip.scale.z = THREE.MathUtils.damp(leg.hip.scale.z, targetScale, 14, dt);
@@ -982,8 +1265,16 @@ uniform float uPupilWidth;`,
     });
 
     const earTwitch = Math.sin(t * 3.5) * 0.04 + meowPulse * 0.14;
-    this.earL.rotation.z = 0.34 + earTwitch;
-    this.earR.rotation.z = -0.34 - earTwitch * 0.6;
+    const earTilt =
+      action === 'pounce_attack' || action === 'shoulder_goblin'
+        ? 0.42
+        : action === 'stretch_yawn'
+          ? 0.18
+          : sleepingEyesClosed
+            ? 0.10
+            : 0;
+    this.earL.rotation.z = 0.34 + earTilt + earTwitch;
+    this.earR.rotation.z = -0.34 - earTilt - earTwitch * 0.6;
 
     this.tailSegments.forEach((seg, i) => {
       let baseLift = 0.28;
@@ -993,10 +1284,28 @@ uniform float uPupilWidth;`,
       if (action === 'zoomies') {
         baseLift = 0.42;
         targetY = Math.sin(t * 9.0 - i * 0.42) * 0.16;
-      } else if (action === 'loaf') {
+      } else if (action === 'shoulder_goblin') {
+        baseLift = 0.52;
+        targetY = Math.sin(t * 16.0 - i * 0.48) * 0.24;
+      } else if (action === 'pounce_attack') {
+        baseLift = 0.14;
+        targetY = Math.sin(t * 13.0 - i * 0.35) * 0.15;
+      } else if (action === 'loaf' || action === 'rest_chin') {
         baseLift = 0.02;
         segPitch = 0.02;
         targetY = i === 0 ? 0.54 : 0.28 + Math.sin(t * 1.4 - i * 0.25) * 0.03;
+      } else if (action === 'sleep_curl') {
+        baseLift = -0.05;
+        segPitch = 0.015;
+        targetY = i === 0 ? 0.68 : 0.32;
+      } else if (action === 'sleep_side' || action === 'sprawl') {
+        baseLift = -0.02;
+        segPitch = 0.018;
+        targetY = Math.sin(t * 0.9 - i * 0.20) * 0.04;
+      } else if (action === 'stretch_yawn') {
+        baseLift = 0.58;
+        segPitch = -0.04;
+        targetY = Math.sin(t * 4.0 - i * 0.28) * 0.07;
       } else if (action === 'sit_in') {
         baseLift = 0.56;
         segPitch = 0.04;

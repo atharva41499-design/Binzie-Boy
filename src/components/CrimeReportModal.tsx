@@ -36,7 +36,7 @@ export const CrimeReportModal: React.FC<CrimeReportModalProps> = ({
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-5">
           <div className="flex items-center gap-4">
             <img
-              src="/assets/aistudio/PXL_20261107_162933945_7855e5a2.jpg"
+              src={`${import.meta.env.BASE_URL}assets/aistudio/PXL_20261107_162933945_7855e5a2.jpg`}
               alt="Brownie triumphant"
               referrerPolicy="no-referrer"
               className="h-16 w-16 rounded-xl border border-amber-400/40 object-cover"

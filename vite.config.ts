@@ -4,17 +4,17 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({command}) => {
   return {
-    base: '/Binzie-Boy/',
+    base: command === 'build' ? (process.env.VITE_BASE_PATH ?? './') : '/',
     plugins: [
       react(),
       tailwindcss(),
-      // copies src/assets into dist so root-relative URLs like
-      // '/src/assets/images/...' (e.g. generate_image output) still resolve
-      // in production builds. do not remove.
+      // Copies src/assets into dist/ so root-relative URLs like
+      // "/src/assets/images/..." (e.g. generate_image output) still resolve
+      // in production builds. Do not remove.
       {
-        name: 'copy-untangled-src-assets',
+        name: 'copy-unbundled-src-assets',
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) {

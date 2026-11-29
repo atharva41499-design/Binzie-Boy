@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+import {
+  buildArticulatedArm,
+  buildArticulatedLeg,
+  buildHumanHead,
+  buildHumanTorso,
+} from './CharacterArt';
 
 export type NeighborMode = 'inside_idle' | 'answering_door' | 'annoyed_chase' | 'shaken' | 'complaining_at_404';
 
@@ -56,11 +62,15 @@ export class NeighborNPC {
 
   private readonly cfg: NeighborConfig;
   private readonly bodyGroup = new THREE.Group();
-  private readonly headGroup = new THREE.Group();
-  private readonly armL = new THREE.Group();
-  private readonly armR = new THREE.Group();
-  private readonly legL = new THREE.Group();
-  private readonly legR = new THREE.Group();
+  private readonly headGroup: THREE.Group;
+  private readonly armL: THREE.Group;
+  private readonly armR: THREE.Group;
+  private readonly elbowL: THREE.Group;
+  private readonly elbowR: THREE.Group;
+  private readonly legL: THREE.Group;
+  private readonly legR: THREE.Group;
+  private readonly kneeL: THREE.Group;
+  private readonly kneeR: THREE.Group;
 
   private readonly homePos: THREE.Vector3;
   private readonly thresholdPos: THREE.Vector3;
@@ -106,131 +116,130 @@ export class NeighborNPC {
       this.root.add(shDisc);
     }
 
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xc28a66, roughness: 0.7 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: this.cfg.hairColor, roughness: 0.85 });
-    const kurtaMat = new THREE.MeshStandardMaterial({ color: this.cfg.shirtColor, roughness: 0.86 });
-    const pajamaMat = new THREE.MeshStandardMaterial({ color: this.cfg.pantsColor, roughness: 0.9 });
-    const slipperMat = new THREE.MeshStandardMaterial({ color: 0x2c3645, roughness: 0.72 });
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xc8a452, metalness: 0.75, roughness: 0.25 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xc28a66, roughness: 0.66 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: this.cfg.hairColor, roughness: 0.8 });
+    const kurtaMat = new THREE.MeshStandardMaterial({ color: this.cfg.shirtColor, roughness: 0.82 });
+    const sashMat = new THREE.MeshStandardMaterial({ color: this.cfg.sashColor, roughness: 0.84 });
+    const pajamaMat = new THREE.MeshStandardMaterial({ color: this.cfg.pantsColor, roughness: 0.88 });
+    const slipperMat = new THREE.MeshStandardMaterial({ color: 0x2c3645, roughness: 0.65 });
+    const soleMat = new THREE.MeshStandardMaterial({ color: 0x1b2029, roughness: 0.82 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xc8a452, metalness: 0.78, roughness: 0.24 });
 
     this.root.add(this.bodyGroup);
 
-    // Legs & cozy house slippers
-    const legGeo = new THREE.CylinderGeometry(0.068, 0.056, 0.76, 10);
-    for (const [lx, grp] of [
-      [-0.105, this.legL],
-      [0.105, this.legR],
-    ] as Array<[number, THREE.Group]>) {
-      grp.position.set(lx, 0.8, 0);
-      const limb = new THREE.Mesh(legGeo, pajamaMat);
-      limb.position.y = -0.38;
-      limb.castShadow = true;
-      grp.add(limb);
+    // Articulated Legs & Sculpted House Slippers
+    const lLeg = buildArticulatedLeg({
+      x: -0.102,
+      hipY: 0.80,
+      pantsMat: pajamaMat,
+      shoeMat: slipperMat,
+      soleMat,
+      shoeStyle: 'slipper',
+    });
+    const rLeg = buildArticulatedLeg({
+      x: 0.102,
+      hipY: 0.80,
+      pantsMat: pajamaMat,
+      shoeMat: slipperMat,
+      soleMat,
+      shoeStyle: 'slipper',
+    });
+    this.legL = lLeg.root;
+    this.kneeL = lLeg.joint;
+    this.legR = rLeg.root;
+    this.kneeR = rLeg.joint;
+    this.bodyGroup.add(this.legL, this.legR);
 
-      const slipper = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.055, 0.19), slipperMat);
-      slipper.position.set(0, -0.77, 0.035);
-      slipper.castShadow = true;
-      grp.add(slipper);
-      this.bodyGroup.add(grp);
-    }
+    // Contoured Kurta Torso + Waist Sash / Draped Dupatta
+    const torsoScaleX = this.cfg.femaleHair ? 1.03 : 1.13;
+    const torsoGroup = buildHumanTorso({
+      style: 'kurta',
+      topMat: kurtaMat,
+      skinMat,
+      collarMat: sashMat,
+      pantsMat: pajamaMat,
+      scaleX: torsoScaleX,
+      scaleZ: 0.76,
+      y: 0.80,
+    });
+    this.bodyGroup.add(torsoGroup);
 
-    // Cozy long-kurta / bathrobe torso
-    const torsoScaleX = this.cfg.femaleHair ? 1.02 : 1.12;
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.195, 0.78, 14), kurtaMat);
-    torso.scale.set(torsoScaleX, 1.0, 0.76);
-    torso.position.y = 1.05;
-    torso.castShadow = true;
-    this.bodyGroup.add(torso);
-
-    const robeSash = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.184, 0.07, 14),
-      new THREE.MeshStandardMaterial({ color: this.cfg.sashColor, roughness: 0.9 }),
-    );
-    robeSash.scale.set(torsoScaleX, 1.0, 0.78);
-    robeSash.position.y = 0.96;
+    const robeSash = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.022, 8, 18), sashMat);
+    robeSash.rotation.x = Math.PI / 2;
+    robeSash.scale.set(torsoScaleX * 0.94, 0.76, 1.0);
+    robeSash.position.set(0, 0.96, 0);
     this.bodyGroup.add(robeSash);
 
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.06, 0.11, 10), skinMat);
-    neck.position.y = 1.47;
-    this.bodyGroup.add(neck);
+    if (this.cfg.femaleHair) {
+      // Draped saree/dupatta scarf across shoulder hugging the kurta silhouette
+      const drapeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.115, 1.36, -0.04),
+        new THREE.Vector3(-0.11, 1.37, 0.06),
+        new THREE.Vector3(-0.02, 1.24, 0.145),
+        new THREE.Vector3(0.09, 1.04, 0.135),
+        new THREE.Vector3(0.145, 0.90, 0.05),
+      ]);
+      const drape = new THREE.Mesh(new THREE.TubeGeometry(drapeCurve, 16, 0.024, 8, false), sashMat);
+      this.bodyGroup.add(drape);
+    } else {
+      // Tailored kurta placket + gold buttons
+      const placket = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.20, 4, 8), sashMat);
+      placket.scale.set(1.4, 1.0, 0.45);
+      placket.position.set(0, 1.25, 0.132);
+      this.bodyGroup.add(placket);
+      for (let bi = 0; bi < 3; bi++) {
+        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 6), rimMat);
+        btn.position.set(0, 1.31 - bi * 0.052, 0.138);
+        this.bodyGroup.add(btn);
+      }
+    }
 
     this.shoulderAnchor.position.set(0, 1.4, -0.17);
     this.bodyGroup.add(this.shoulderAnchor);
 
-    // Arms
-    const armGeo = new THREE.CylinderGeometry(0.046, 0.036, 0.44, 10);
-    for (const [ax, grp] of [
-      [-0.215, this.armL],
-      [0.215, this.armR],
-    ] as Array<[number, THREE.Group]>) {
-      grp.position.set(ax, 1.35, 0);
-      const sleeve = new THREE.Mesh(armGeo, kurtaMat);
-      sleeve.position.y = -0.22;
-      sleeve.castShadow = true;
-      grp.add(sleeve);
+    const silverMat = new THREE.MeshStandardMaterial({ color: 0xd5dce4, metalness: 0.84, roughness: 0.22 });
 
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), skinMat);
-      hand.position.y = -0.45;
-      grp.add(hand);
-      this.bodyGroup.add(grp);
-    }
+    // Articulated Arms & Sculpted Hands
+    const armX = this.cfg.femaleHair ? 0.198 : 0.218;
+    const lArm = buildArticulatedArm({
+      x: -armX,
+      shoulderY: 1.34,
+      upperMat: kurtaMat,
+      forearmMat: kurtaMat,
+      skinMat,
+      wristAccessory: !this.cfg.femaleHair ? { mat: silverMat, type: 'watch' } : undefined,
+      isLeft: true,
+    });
+    const rArm = buildArticulatedArm({
+      x: armX,
+      shoulderY: 1.34,
+      upperMat: kurtaMat,
+      forearmMat: kurtaMat,
+      skinMat,
+      wristAccessory: this.cfg.femaleHair ? { mat: rimMat, type: 'bangle' } : undefined,
+      isLeft: false,
+    });
+    this.armL = lArm.root;
+    this.elbowL = lArm.joint;
+    this.armR = rArm.root;
+    this.elbowR = rArm.joint;
+    this.bodyGroup.add(this.armL, this.armR);
 
-    // Head + hair + optional mustache/spectacles/bun
-    this.headGroup.position.set(0, 1.61, 0.015);
+    // Sculpted Head + Ears + Hair Bun/Elder Crop + Curved Mustache & Gold-Rim Spectacles
+    this.headGroup = buildHumanHead({
+      skinMat,
+      hairMat,
+      accentMat: sashMat,
+      goldMat: rimMat,
+      hairStyle: this.cfg.femaleHair ? 'bun_side_sweeps' : 'elder_crop',
+      glasses: this.cfg.hasGlasses ? 'round' : undefined,
+      mustache: this.cfg.hasMustache ? 'handlebar' : undefined,
+      bindiColor: this.cfg.femaleHair ? 0x9e1c2b : undefined,
+      lipColor: this.cfg.femaleHair ? 0xb85b62 : 0x9c5c52,
+      earrings: Boolean(this.cfg.femaleHair),
+    });
+    this.headGroup.position.set(0, 1.59, 0.015);
     this.bodyGroup.add(this.headGroup);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 14), skinMat);
-    head.scale.set(0.95, 1.06, 0.96);
-    head.castShadow = true;
-    this.headGroup.add(head);
-
-    if (this.cfg.femaleHair) {
-      const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), hairMat);
-      hairCap.scale.set(1.04, 0.92, 1.05);
-      hairCap.position.set(0, 0.024, -0.016);
-      this.headGroup.add(hairCap);
-
-      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), hairMat);
-      bun.position.set(0, 0.06, -0.125);
-      this.headGroup.add(bun);
-
-      for (const sx of [-0.086, 0.086]) {
-        const sideDrop = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.08), hairMat);
-        sideDrop.position.set(sx, -0.04, 0.01);
-        this.headGroup.add(sideDrop);
-      }
-    } else {
-      const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), hairMat);
-      hairBack.scale.set(1.0, 0.78, 1.02);
-      hairBack.position.set(0, 0.036, -0.02);
-      this.headGroup.add(hairBack);
-    }
-
-    if (this.cfg.hasMustache) {
-      const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.02, 0.025), hairMat);
-      mustache.position.set(0, -0.03, 0.112);
-      this.headGroup.add(mustache);
-    }
-
-    for (const sx of [-0.038, 0.038]) {
-      const eye = new THREE.Mesh(
-        new THREE.SphereGeometry(0.011, 8, 8),
-        new THREE.MeshBasicMaterial({ color: 0x1c1410 }),
-      );
-      eye.position.set(sx, 0.015, 0.11);
-      this.headGroup.add(eye);
-
-      if (this.cfg.hasGlasses) {
-        const frame = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0032, 6, 14), rimMat);
-        frame.position.set(sx, 0.015, 0.12);
-        this.headGroup.add(frame);
-      }
-
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.009, 0.01), hairMat);
-      brow.position.set(sx, 0.038, 0.108);
-      brow.rotation.z = sx < 0 ? -0.18 : 0.18;
-      this.headGroup.add(brow);
-    }
   }
 
   public onDoorbellRung() {
@@ -277,16 +286,41 @@ export class NeighborNPC {
 
     if (this.mode === 'shaken') {
       this.reactionTimer -= dt;
-      this.bodyGroup.rotation.z = Math.sin(t * 20) * 0.14;
-      this.armL.rotation.x = -2.2 + Math.sin(t * 18) * 0.35;
-      this.armR.rotation.x = -2.2 - Math.sin(t * 18) * 0.35;
+      this.bodyGroup.position.y = Math.abs(Math.sin(t * 15)) * 0.04;
+      this.bodyGroup.rotation.x = 0.22 + Math.sin(t * 16) * 0.08;
+      this.bodyGroup.rotation.z = Math.sin(t * 21) * 0.13;
+      this.headGroup.rotation.set(
+        0.32 + Math.sin(t * 18) * 0.14,
+        Math.sin(t * 22) * 0.34,
+        Math.cos(t * 19) * 0.16,
+      );
+      this.armL.rotation.set(-2.3 + Math.sin(t * 20) * 0.42, 0, -0.26 + Math.cos(t * 16) * 0.16);
+      this.armR.rotation.set(-2.3 - Math.sin(t * 20) * 0.42, 0, 0.26 - Math.cos(t * 16) * 0.16);
+      this.elbowL.rotation.x = -1.75 + Math.sin(t * 22) * 0.26;
+      this.elbowR.rotation.x = -1.75 - Math.sin(t * 22) * 0.26;
+      const st = Math.sin(t * 15);
+      this.legL.rotation.x = st * 0.30;
+      this.legR.rotation.x = -st * 0.30;
+      this.kneeL.rotation.x = Math.max(0.16, -st * 0.34 + 0.24);
+      this.kneeR.rotation.x = Math.max(0.16, st * 0.34 + 0.24);
       if (this.reactionTimer <= 0) {
-        this.bodyGroup.rotation.z = 0;
+        this.bodyGroup.position.y = 0;
+        this.bodyGroup.rotation.set(0, 0, 0);
+        this.headGroup.rotation.set(0, 0, 0);
+        this.armL.rotation.z = 0;
+        this.armR.rotation.z = 0;
         this.mode = brownieInsideFlat ? 'annoyed_chase' : 'answering_door';
       }
       return;
     }
+    this.bodyGroup.position.y = THREE.MathUtils.damp(this.bodyGroup.position.y, 0, 10, dt);
+    this.bodyGroup.rotation.x = THREE.MathUtils.damp(this.bodyGroup.rotation.x, 0, 10, dt);
     this.bodyGroup.rotation.z = THREE.MathUtils.damp(this.bodyGroup.rotation.z, 0, 10, dt);
+    this.armL.rotation.z = THREE.MathUtils.damp(this.armL.rotation.z, 0, 10, dt);
+    this.armR.rotation.z = THREE.MathUtils.damp(this.armR.rotation.z, 0, 10, dt);
+    this.headGroup.rotation.x = THREE.MathUtils.damp(this.headGroup.rotation.x, 0, 10, dt);
+    this.headGroup.rotation.y = THREE.MathUtils.damp(this.headGroup.rotation.y, 0, 10, dt);
+    this.headGroup.rotation.z = THREE.MathUtils.damp(this.headGroup.rotation.z, 0, 10, dt);
 
     if (this.mode === 'complaining_at_404') {
       this.doorOpenTimer = 4;
@@ -379,26 +413,45 @@ export class NeighborNPC {
     if (activeSpeed > 0.1) {
       this.walkPhase += dt * 7.8;
       const s = Math.sin(this.walkPhase);
-      this.legL.rotation.x = s * 0.44;
-      this.legR.rotation.x = -s * 0.44;
-      this.armL.rotation.x = this.mode === 'annoyed_chase' ? -1.45 + s * 0.35 : -s * 0.35;
-      this.armR.rotation.x = this.mode === 'annoyed_chase' ? -1.45 - s * 0.35 : s * 0.35;
-    } else {
-      const wave =
-        this.mode === 'complaining_at_404'
-          ? -1.8 + Math.sin(t * 11) * 0.55
-          : this.mode !== 'inside_idle'
-            ? -1.6 + Math.sin(t * 9) * 0.45
-            : -0.15;
-      this.legL.rotation.x = THREE.MathUtils.damp(this.legL.rotation.x, 0, 10, dt);
-      this.legR.rotation.x = THREE.MathUtils.damp(this.legR.rotation.x, 0, 10, dt);
-      this.armL.rotation.x = THREE.MathUtils.damp(this.armL.rotation.x, wave, 10, dt);
-      this.armR.rotation.x = THREE.MathUtils.damp(
-        this.armR.rotation.x,
-        this.mode !== 'inside_idle' ? -wave - 1.9 : -0.15,
+      this.legL.rotation.x = s * 0.42;
+      this.legR.rotation.x = -s * 0.42;
+      this.kneeL.rotation.x = Math.max(0.05, -s * 0.44 + 0.1);
+      this.kneeR.rotation.x = Math.max(0.05, s * 0.44 + 0.1);
+      this.armL.rotation.x = this.mode === 'annoyed_chase' ? -0.95 + s * 0.25 : -s * 0.34;
+      this.armR.rotation.x = this.mode === 'annoyed_chase' ? -0.95 - s * 0.25 : s * 0.34;
+      this.elbowL.rotation.x = THREE.MathUtils.damp(
+        this.elbowL.rotation.x,
+        this.mode === 'annoyed_chase' ? -0.78 : -0.3,
         10,
         dt,
       );
+      this.elbowR.rotation.x = THREE.MathUtils.damp(
+        this.elbowR.rotation.x,
+        this.mode === 'annoyed_chase' ? -0.78 : -0.3,
+        10,
+        dt,
+      );
+    } else {
+      const wave =
+        this.mode === 'complaining_at_404'
+          ? -1.25 + Math.sin(t * 11) * 0.42
+          : this.mode !== 'inside_idle'
+            ? -1.1 + Math.sin(t * 9) * 0.35
+            : -0.1;
+      const elbowTarget = this.mode !== 'inside_idle' ? -0.68 + Math.cos(t * 9) * 0.22 : -0.22;
+      this.legL.rotation.x = THREE.MathUtils.damp(this.legL.rotation.x, 0, 10, dt);
+      this.legR.rotation.x = THREE.MathUtils.damp(this.legR.rotation.x, 0, 10, dt);
+      this.kneeL.rotation.x = THREE.MathUtils.damp(this.kneeL.rotation.x, 0.05, 10, dt);
+      this.kneeR.rotation.x = THREE.MathUtils.damp(this.kneeR.rotation.x, 0.05, 10, dt);
+      this.armL.rotation.x = THREE.MathUtils.damp(this.armL.rotation.x, wave, 10, dt);
+      this.armR.rotation.x = THREE.MathUtils.damp(
+        this.armR.rotation.x,
+        this.mode !== 'inside_idle' ? -wave - 1.35 : -0.1,
+        10,
+        dt,
+      );
+      this.elbowL.rotation.x = THREE.MathUtils.damp(this.elbowL.rotation.x, elbowTarget, 10, dt);
+      this.elbowR.rotation.x = THREE.MathUtils.damp(this.elbowR.rotation.x, elbowTarget, 10, dt);
     }
   }
 }

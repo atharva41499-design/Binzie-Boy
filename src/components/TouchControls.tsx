@@ -12,16 +12,12 @@ interface TouchControlsProps {
   onMeow: () => void;
   onCrouchChange: (crouching: boolean) => void;
   onZoomies: () => void;
-  onLoaf: () => void;
-  onKnead: () => void;
-  onGroom: () => void;
 }
 
 const STICK_MAX_RADIUS = 44;
 const STICK_FOLLOW_SLACK = 50;
 
-function cleanInteractLabel(prompt: string | null): string {
-  if (!prompt) return 'Swat / Sit';
+function cleanInteractLabel(prompt: string): string {
   return prompt.replace(/^\[E\]\s*/i, '');
 }
 
@@ -36,9 +32,6 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   onMeow,
   onCrouchChange,
   onZoomies,
-  onLoaf,
-  onKnead,
-  onGroom,
 }) => {
   const moveZoneRef = useRef<HTMLDivElement | null>(null);
   const stickPointerIdRef = useRef<number | null>(null);
@@ -59,7 +52,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   }, [onMove, onCrouchChange]);
 
   const clampAnchorToZone = (x: number, y: number, rect: DOMRect) => {
-    const pad = 54;
+    const pad = 18;
     return {
       x: Math.min(Math.max(x, pad), Math.max(pad, rect.width - pad)),
       y: Math.min(Math.max(y, pad), Math.max(pad, rect.height - pad)),
@@ -78,7 +71,6 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     let dy = localY - anchor.y;
     let dist = Math.hypot(dx, dy);
 
-    // Dynamic floating jiggle room: if thumb sweeps past follow slack, gently pull base along
     if (dist > STICK_FOLLOW_SLACK) {
       const pull = (dist - STICK_FOLLOW_SLACK) / dist;
       anchor = clampAnchorToZone(anchor.x + dx * pull, anchor.y + dy * pull, rect);
@@ -96,7 +88,6 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     }
 
     setKnobOffset({ x: dx, y: dy });
-    // Dragging UP (dy < 0) means forward (+moveY)
     onMove(dx / STICK_MAX_RADIUS, -dy / STICK_MAX_RADIUS);
   };
 
@@ -118,11 +109,13 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
   const handleStickPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (stickPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
     updateStickFromClient(e.clientX, e.clientY);
   };
 
   const releaseStick = (e: React.PointerEvent<HTMLDivElement>) => {
     if (stickPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
     stickPointerIdRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -134,6 +127,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   };
 
   const handleOrbitPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     if (orbitPointerIdRef.current !== null) return;
     orbitPointerIdRef.current = e.pointerId;
     lastOrbitPosRef.current = { x: e.clientX, y: e.clientY };
@@ -142,6 +136,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
   const handleOrbitPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (orbitPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
     const dx = e.clientX - lastOrbitPosRef.current.x;
     const dy = e.clientY - lastOrbitPosRef.current.y;
     lastOrbitPosRef.current = { x: e.clientX, y: e.clientY };
@@ -150,6 +145,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
   const releaseOrbit = (e: React.PointerEvent<HTMLDivElement>) => {
     if (orbitPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
     orbitPointerIdRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -166,17 +162,17 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-15 select-none">
-      {/* Transparent Camera Orbit Surface on Right Half (above buttons) */}
+      {/* Full Right-Half Camera Orbit Drag Pad (below top HUD bar at z-20) */}
       <div
         onPointerDown={handleOrbitPointerDown}
         onPointerMove={handleOrbitPointerMove}
         onPointerUp={releaseOrbit}
         onPointerCancel={releaseOrbit}
         aria-label="Touch camera look pad"
-        className="pointer-events-auto absolute top-24 right-0 bottom-52 left-1/2 touch-none"
+        className="pointer-events-auto absolute top-14 right-0 bottom-0 left-1/2 touch-none"
       />
 
-      {/* Dynamic Left-Side Floating Movement Joystick Zone */}
+      {/* Invisible-When-Idle Left-Half Dynamic Joystick Zone */}
       <div
         ref={moveZoneRef}
         onPointerDown={handleStickPointerDown}
@@ -184,18 +180,18 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
         onPointerUp={releaseStick}
         onPointerCancel={releaseStick}
         aria-label="Dynamic movement joystick zone"
-        className="pointer-events-auto absolute top-28 bottom-14 left-0 w-[46%] touch-none"
+        className="pointer-events-auto absolute top-14 right-1/2 bottom-0 left-0 touch-none"
       >
-        {stickActive && stickAnchor ? (
+        {stickActive && stickAnchor && (
           <div
             style={{
               left: `${stickAnchor.x}px`,
               top: `${stickAnchor.y}px`,
               transform: 'translate(-50%, -50%)',
             }}
-            className="pointer-events-none absolute flex h-28 w-28 items-center justify-center rounded-full border-2 border-amber-300/50 bg-[#10151e]/78 shadow-xl"
+            className="pointer-events-none absolute flex h-28 w-28 items-center justify-center rounded-full border-2 border-amber-300/55 bg-[#10151e]/75 shadow-xl"
           >
-            <div className="h-14 w-14 rounded-full border border-white/12" />
+            <div className="h-14 w-14 rounded-full border border-white/15" />
             <div
               style={{
                 transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
@@ -205,21 +201,14 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
               <Cat className="h-5 w-5" />
             </div>
           </div>
-        ) : (
-          <div className="pointer-events-none absolute bottom-5 left-6 flex flex-col items-center gap-1 opacity-75 sm:bottom-6 sm:left-8">
-            <div className="relative flex h-24 w-24 items-center justify-center rounded-full border-2 border-dashed border-amber-300/35 bg-[#10151e]/55 shadow-lg">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-amber-200/55 bg-amber-500/80 text-[#160f07] shadow">
-                <Cat className="h-5 w-5" />
-              </div>
-            </div>
-            <span className="text-[11px] font-medium text-[#d8cfc1]/90">Drag anywhere to move</span>
-          </div>
         )}
       </div>
 
-      {/* Bottom-Right Thumb Action Cluster */}
-      <div className="pointer-events-auto absolute right-4 bottom-16 flex flex-col items-end gap-2 sm:right-7 sm:bottom-18">
-        {/* Secondary utility row */}
+      {/* Minimal Bottom-Right Thumb Cluster (Leap, Meow, Crouch, Zoomies, Contextual Interact) */}
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="pointer-events-auto absolute right-4 bottom-5 flex flex-col items-end gap-2 sm:right-6 sm:bottom-6"
+      >
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -235,39 +224,6 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
           >
             <EyeOff className="h-4 w-4" />
             <span className="whitespace-nowrap">{crouchToggled ? 'Crouching' : 'Crouch'}</span>
-          </button>
-
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              onLoaf();
-            }}
-            className="flex h-11 min-w-[44px] touch-none items-center gap-1.5 rounded-xl border border-white/20 bg-[#10151e]/88 px-3 text-xs font-semibold text-[#f5efe6] active:bg-[#1c2534] shadow-lg"
-          >
-            <span className="whitespace-nowrap">Loaf / Stare</span>
-          </button>
-
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              onKnead();
-            }}
-            className="flex h-11 min-w-[44px] touch-none items-center gap-1.5 rounded-xl border border-white/20 bg-[#10151e]/88 px-3 text-xs font-semibold text-amber-200 active:bg-[#1c2534] shadow-lg"
-          >
-            <span className="whitespace-nowrap">Biscuits</span>
-          </button>
-
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              onGroom();
-            }}
-            className="flex h-11 min-w-[44px] touch-none items-center gap-1.5 rounded-xl border border-white/20 bg-[#10151e]/88 px-3 text-xs font-semibold text-amber-100 active:bg-[#1c2534] shadow-lg"
-          >
-            <span className="whitespace-nowrap">Groom</span>
           </button>
 
           <button
@@ -290,7 +246,6 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
           </button>
         </div>
 
-        {/* Primary thumb arc: Meow, Interact, Jump */}
         <div className="flex items-end gap-2.5">
           <button
             type="button"
@@ -298,29 +253,27 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
               e.stopPropagation();
               onMeow();
             }}
-            className="flex h-12 min-w-[48px] touch-none flex-col items-center justify-center rounded-xl border border-amber-300/40 bg-[#141a24]/92 px-3.5 text-amber-300 active:bg-amber-500 active:text-[#160f07] shadow-lg"
+            className="flex h-12 min-w-[52px] touch-none flex-col items-center justify-center rounded-xl border border-amber-300/40 bg-[#141a24]/92 px-3.5 text-amber-300 active:bg-amber-500 active:text-[#160f07] shadow-lg"
           >
             <Volume2 className="h-4 w-4" />
             <span className="text-[10px] font-semibold">Meow</span>
           </button>
 
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              onInteract();
-            }}
-            className={`flex h-14 min-w-[68px] touch-none flex-col items-center justify-center rounded-xl border px-3.5 shadow-xl transition-colors ${
-              interactPrompt
-                ? 'border-amber-300 bg-amber-400/95 text-[#160f07]'
-                : 'border-white/20 bg-[#141a24]/92 text-[#f5efe6] active:bg-[#222c3c]'
-            }`}
-          >
-            <Hand className="h-5 w-5" />
-            <span className="max-w-[96px] truncate text-[11px] font-bold">
-              {cleanInteractLabel(interactPrompt)}
-            </span>
-          </button>
+          {interactPrompt && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onInteract();
+              }}
+              className="flex h-14 min-w-[68px] touch-none flex-col items-center justify-center rounded-xl border border-amber-300 bg-amber-400/95 px-3.5 text-[#160f07] shadow-xl active:scale-95"
+            >
+              <Hand className="h-5 w-5" />
+              <span className="max-w-[104px] truncate text-[11px] font-bold">
+                {cleanInteractLabel(interactPrompt)}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"

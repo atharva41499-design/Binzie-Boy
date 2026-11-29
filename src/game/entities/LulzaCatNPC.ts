@@ -99,7 +99,12 @@ export class LulzaCatNPC {
   private blinkTimer = 2.4;
   private blinkAmt = 0;
 
-  constructor(pos: THREE.Vector3, contactShadowTex?: THREE.Texture) {
+  constructor(
+    pos: THREE.Vector3,
+    contactShadowTex?: THREE.Texture,
+    calicoFurTex?: THREE.Texture,
+    furBumpTex?: THREE.Texture,
+  ) {
     this.root.name = 'Lulza_Neighbor_Girlfriend_Cat';
     this.root.position.copy(pos);
     this.root.rotation.y = Math.PI * 0.15;
@@ -118,14 +123,30 @@ export class LulzaCatNPC {
       this.root.add(disc);
     }
 
-    // Calico-cream sleek coat with warm caramel & cocoa patches + pink collar + gold heart tag
-    const creamCoatMat = new THREE.MeshStandardMaterial({ color: 0xf7efe2, roughness: 0.85 });
-    const caramelPatchMat = new THREE.MeshStandardMaterial({ color: 0xd98038, roughness: 0.86 });
-    const cocoaPatchMat = new THREE.MeshStandardMaterial({ color: 0x453229, roughness: 0.86 });
+    // Calico-cream sleek coat with warm caramel & cocoa patches + pink collar + bow + gold heart tag
+    const creamCoatMat = new THREE.MeshStandardMaterial({
+      color: 0xf7efe2,
+      map: calicoFurTex ?? null,
+      bumpMap: furBumpTex ?? null,
+      bumpScale: 0.004,
+      roughness: 0.85,
+    });
+    const caramelPatchMat = new THREE.MeshStandardMaterial({
+      color: 0xd98038,
+      bumpMap: furBumpTex ?? null,
+      bumpScale: 0.004,
+      roughness: 0.86,
+    });
+    const cocoaPatchMat = new THREE.MeshStandardMaterial({
+      color: 0x453229,
+      bumpMap: furBumpTex ?? null,
+      bumpScale: 0.004,
+      roughness: 0.86,
+    });
     const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xebb0a8, roughness: 0.8 });
     const noseMat = new THREE.MeshStandardMaterial({ color: 0xe6888e, roughness: 0.42 });
-    const collarMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.45 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf5c443, metalness: 0.82, roughness: 0.22 });
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.42 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf5c443, metalness: 0.84, roughness: 0.22 });
     const eyeLinerMat = new THREE.MeshStandardMaterial({ color: 0x1a100c, roughness: 0.35 });
 
     const eyeballMat = new THREE.MeshPhysicalMaterial({
@@ -201,8 +222,44 @@ export class LulzaCatNPC {
     this.bodyRig.add(collar);
 
     const heartTag = new THREE.Mesh(buildLulzaHeartGeometry(0.016), goldMat);
-    heartTag.position.set(0, 0.038, 0.246);
+    heartTag.position.set(0, 0.032, 0.246);
     this.bodyRig.add(heartTag);
+
+    // Sculpted 3D pink bow on collar
+    const bowShape = new THREE.Shape();
+    bowShape.moveTo(0, 0);
+    bowShape.bezierCurveTo(0.018, 0.014, 0.032, 0.012, 0.03, 0);
+    bowShape.bezierCurveTo(0.032, -0.012, 0.018, -0.014, 0, 0);
+    bowShape.bezierCurveTo(-0.018, -0.014, -0.032, -0.012, -0.03, 0);
+    bowShape.bezierCurveTo(-0.032, 0.012, -0.018, 0.014, 0, 0);
+    const bowGeo = new THREE.ExtrudeGeometry(bowShape, {
+      depth: 0.008,
+      bevelEnabled: true,
+      bevelThickness: 0.002,
+      bevelSize: 0.002,
+      bevelSegments: 2,
+    });
+    bowGeo.center();
+    const collarBow = new THREE.Mesh(bowGeo, collarMat);
+    collarBow.position.set(0, 0.052, 0.244);
+    collarBow.rotation.x = -0.3;
+    this.bodyRig.add(collarBow);
+
+    // Sculpted hind haunches/thighs & tucked hind paws
+    for (const sx of [-1, 1]) {
+      const haunchMat = sx < 0 ? caramelPatchMat : creamCoatMat;
+      const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.054, 14, 12), haunchMat);
+      haunch.scale.set(0.76, 1.05, 1.28);
+      haunch.position.set(sx * 0.056, -0.005, -0.105);
+      haunch.rotation.x = 0.28;
+      this.bodyRig.add(haunch);
+
+      const hindPaw = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), creamCoatMat);
+      hindPaw.scale.set(0.95, 0.58, 1.35);
+      hindPaw.position.set(sx * 0.062, -0.055, -0.055);
+      hindPaw.rotation.x = 0.35;
+      this.bodyRig.add(hindPaw);
+    }
 
     // Front tucked legs & paws
     for (const sx of [-0.042, 0.042]) {
@@ -211,7 +268,7 @@ export class LulzaCatNPC {
       leg.rotation.x = 0.35;
       this.bodyRig.add(leg);
       const paw = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), creamCoatMat);
-      paw.scale.set(1.0, 0.6, 1.2);
+      paw.scale.set(1.0, 0.6, 1.22);
       paw.position.set(sx, -0.085, 0.15);
       this.bodyRig.add(paw);
     }
@@ -246,6 +303,24 @@ export class LulzaCatNPC {
     snout.scale.set(1.04, 0.76, 1.2);
     snout.position.set(0, -0.018, 0.062);
     this.headGroup.add(snout);
+
+    // Whisker pads + dainty white whiskers
+    const whiskerMat = new THREE.MeshBasicMaterial({ color: 0xfefaf5, transparent: true, opacity: 0.78 });
+    const whiskerGeo = new THREE.CylinderGeometry(0.0007, 0.0003, 0.052, 4);
+    whiskerGeo.rotateZ(Math.PI / 2);
+    for (const side of [-1, 1]) {
+      const pad = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), creamCoatMat);
+      pad.scale.set(1.05, 0.85, 1.0);
+      pad.position.set(side * 0.015, -0.02, 0.072);
+      this.headGroup.add(pad);
+      for (const wy of [-0.004, 0.002, 0.008]) {
+        const w = new THREE.Mesh(whiskerGeo, whiskerMat);
+        w.position.set(side * 0.04, -0.019 + wy, 0.075);
+        w.rotation.y = side * -0.22;
+        w.rotation.z = side * (wy * 18);
+        this.headGroup.add(w);
+      }
+    }
 
     const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 10, 8), noseMat);
     nose.scale.set(1.2, 0.8, 0.72);

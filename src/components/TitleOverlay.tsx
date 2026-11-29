@@ -19,10 +19,10 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
       <div className="max-w-xl space-y-6">
         <div className="flex items-center gap-4">
           <img
-            src="/assets/aistudio/PXL_20261113_103704865_c9279e0b.jpg"
+            src={`${import.meta.env.BASE_URL}assets/aistudio/PXL_20260824_155835542_26236f33.jpg`}
             alt="Brownie the Binzie Cat"
             referrerPolicy="no-referrer"
-            className="h-16 w-16 rounded-xl border border-amber-400/40 object-cover shadow-lg"
+            className="h-16 w-24 shrink-0 rounded-xl border border-amber-400/40 object-cover object-[52%_68%] shadow-lg sm:h-18 sm:w-28"
           />
           <div>
             <p className="text-xs font-medium tracking-wide text-amber-300">
