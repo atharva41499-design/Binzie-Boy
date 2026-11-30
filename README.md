@@ -23,8 +23,9 @@ Play as Brownie, a fluffy orange tabby inside a 3D reconstruction of his apartme
 ## Local Development
 
 ```bash
-npm install
-npm run dev
+bun install
+bun run dev
+# or with npm: npm install --legacy-peer-deps && npm run dev
 ```
 
 Open `http://localhost:3000`.
