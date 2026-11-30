@@ -3,10 +3,12 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { CatAudioEngine } from './audio/CatAudioEngine';
 import { ThirdPersonCamera } from './camera/ThirdPersonCamera';
 import { BrownieCat } from './entities/BrownieCat';
+import { GuardDogNPC } from './entities/GuardDogNPC';
 import { HoomanNPC, type HoomanWaypoint } from './entities/HoomanNPC';
 import { LulzaCatNPC } from './entities/LulzaCatNPC';
 import { MinuNPC } from './entities/MinuNPC';
 import { NeighborNPC } from './entities/NeighborNPC';
+import { RivalCatNPC } from './entities/RivalCatNPC';
 import { WatchmanNPC } from './entities/WatchmanNPC';
 import { PerfMonitor } from './perf/PerfMonitor';
 import { SaveManager } from './state/SaveManager';
@@ -45,6 +47,12 @@ interface BloodDropParticle {
   floorY: number;
 }
 
+interface FurTuftParticle {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  ttl: number;
+}
+
 const BUCKET_CHALLENGE_DEFS: Array<{ id: string; label: string }> = [
   { id: 'back_jump', label: 'Back-Jump Atharva, Shruti, 401, 402 or Watchman' },
   { id: 'pigeon_hunt', label: 'Hunt & Catch Gallery/Terrace/Rooftop Pigeons' },
@@ -76,6 +84,8 @@ const BUCKET_CHALLENGE_DEFS: Array<{ id: string; label: string }> = [
   { id: 'yank_laundry', label: 'Yank Terrace Laundry Clothesline Down' },
   { id: 'car_alarm', label: 'Set Off Parked Sedan Car Alarm on Street' },
   { id: 'fried_fish_heist', label: 'Steal Fried Fish from Raju Chai Tapri' },
+  { id: 'dog_taunt', label: 'Piss Off Chained Guard Dog Kaalu in Courtyard' },
+  { id: 'cat_fight', label: 'Fight Local Street or Rooftop Cats' },
 ];
 
 function isSoftwareWebGLContext(gl: WebGLRenderingContext | WebGL2RenderingContext | null): boolean {
@@ -110,6 +120,8 @@ export class BrownieGameEngine {
   private readonly watchman: WatchmanNPC;
   private readonly minu: MinuNPC;
   private readonly lulza: LulzaCatNPC;
+  private readonly guardDog: GuardDogNPC;
+  private readonly rivalCats: RivalCatNPC[];
   private readonly caughtPigeonGroup = new THREE.Group();
   private readonly caughtPigeonWingL: THREE.Mesh;
   private readonly caughtPigeonWingR: THREE.Mesh;
@@ -120,6 +132,13 @@ export class BrownieGameEngine {
     roughness: 0.85,
     side: THREE.DoubleSide,
   });
+  private readonly furTufts: FurTuftParticle[] = [];
+  private readonly furTuftGeo = new THREE.DodecahedronGeometry(0.038, 0);
+  private readonly furTuftMats = [
+    new THREE.MeshStandardMaterial({ color: 0xe2832e, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0x26282e, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0xedeae4, roughness: 0.9 }),
+  ];
   private readonly bloodDrops: BloodDropParticle[] = [];
   private readonly bloodDropGeo = new THREE.SphereGeometry(0.021, 6, 5);
   private readonly bloodDropMat = new THREE.MeshStandardMaterial({
@@ -301,6 +320,15 @@ export class BrownieGameEngine {
   private laundryYanked = false;
   private sheruBarkTimer = 0;
   private carAlarmTimer = 0;
+  private dogTeaseChaosCooldown = 0;
+  private dogSnapKnockCooldown = 0;
+  private squirrelClimb = 0;
+  private activeCatFight: {
+    cat: RivalCatNPC;
+    timer: number;
+    duration: number;
+    nextTuftAt: number;
+  } | null = null;
   private bubbles: SpeechBubble[] = [];
   private heist: HeistProgress = {
     salmonTin: false,
@@ -332,6 +360,8 @@ export class BrownieGameEngine {
     switchesFlipped: 0,
     carAlarmsTriggered: 0,
     deliveriesHeisted: 0,
+    dogsPissedOff: 0,
+    catFightsWon: 0,
     maxCombo: 0,
     chaosScore: 0,
     elapsedSeconds: 0,
@@ -483,6 +513,55 @@ export class BrownieGameEngine {
     );
     this.scene.add(this.lulza.root);
 
+    this.guardDog = new GuardDogNPC(
+      this.apartment.guardDogStakePos,
+      this.textures.contactShadow,
+      this.textures.furBump,
+    );
+    this.scene.add(this.guardDog.root);
+
+    this.rivalCats = [
+      new RivalCatNPC(
+        {
+          id: 'Shera',
+          title: 'Tuxedo Street Tom',
+          coat: 'tuxedo',
+          homePos: new THREE.Vector3(-18.1, -11.5, -0.55),
+          patrolBounds: { minX: -20.4, maxX: -16.3, minZ: -2.4, maxZ: 0.95 },
+          floorY: -11.5,
+        },
+        this.textures.contactShadow,
+        this.textures.furBump,
+      ),
+      new RivalCatNPC(
+        {
+          id: 'Bhura',
+          title: 'Scruffy Courtyard Tabby',
+          coat: 'tabby',
+          homePos: new THREE.Vector3(-12.6, -11.5, -2.1),
+          patrolBounds: { minX: -14.2, maxX: -11.1, minZ: -2.7, maxZ: -1.4 },
+          floorY: -11.5,
+        },
+        this.textures.contactShadow,
+        this.textures.furBump,
+      ),
+      new RivalCatNPC(
+        {
+          id: 'Misty',
+          title: 'Calico Rooftop Queen',
+          coat: 'calico_roof',
+          homePos: new THREE.Vector3(-6.2, 3.25, 0.2),
+          patrolBounds: { minX: -8.1, maxX: -5.3, minZ: -3.4, maxZ: 2.3 },
+          floorY: 3.25,
+        },
+        this.textures.contactShadow,
+        this.textures.furBump,
+      ),
+    ];
+    for (const rc of this.rivalCats) {
+      this.scene.add(rc.root);
+    }
+
     // Flapping live pigeon mesh shown in Brownie's mouth when caught
     const cpBodyMat = new THREE.MeshStandardMaterial({ color: 0x8b95a3, roughness: 0.78 });
     const cpWingMat = new THREE.MeshStandardMaterial({ color: 0x626b78, roughness: 0.8 });
@@ -512,6 +591,12 @@ export class BrownieGameEngine {
       m.visible = false;
       this.scene.add(m);
       this.feathers.push({ mesh: m, vel: new THREE.Vector3(), ttl: 0 });
+    }
+    for (let i = 0; i < 16; i++) {
+      const fm = new THREE.Mesh(this.furTuftGeo, this.furTuftMats[i % this.furTuftMats.length]);
+      fm.visible = false;
+      this.scene.add(fm);
+      this.furTufts.push({ mesh: fm, vel: new THREE.Vector3(), ttl: 0 });
     }
 
     // Procedural radial crimson blood splatter texture + pooled droplets & decals
@@ -609,8 +694,13 @@ export class BrownieGameEngine {
       (window as unknown as Record<string, unknown>).__BINZIE_QA__ = {
         teleport: (x: number, y: number, z: number, camYaw?: number, camPitch?: number, camDist?: number) => {
           this.goblinTarget = null;
+          if (this.activeCatFight) {
+            this.activeCatFight.cat.reset();
+            this.activeCatFight = null;
+          }
           this.pounceAction.active = false;
           this.pounceAction.pigeon = null;
+          this.bestJumpPlatform = null;
           this.sitTargetPos = null;
           this.sittingSpotId = null;
           this.jumpArcActive = false;
@@ -658,6 +748,20 @@ export class BrownieGameEngine {
         setMonsoon: (enabled: boolean) => {
           this.monsoonMode = enabled;
           this.rainBlend = enabled ? 1 : 0;
+        },
+        sleepCouple: () => {
+          this.phase = 'heist';
+          this.midnightBlend = 1;
+          this.hoomans[0].setSleeping(ATHARVA_BED_POS, 0, true);
+          this.hoomans[1].setSleeping(SHRUTI_BED_POS, 0, true);
+          this.emitHud();
+        },
+        setDayChaos: () => {
+          this.phase = 'chaos';
+          this.midnightBlend = 0;
+          this.hoomans[0].mode = 'sofa_laptop';
+          this.hoomans[1].mode = 'kitchen_counter';
+          this.emitHud();
         },
       };
     }
@@ -771,6 +875,14 @@ export class BrownieGameEngine {
       f.ttl = 0;
       f.mesh.visible = false;
     }
+    for (const ft of this.furTufts) {
+      ft.ttl = 0;
+      ft.mesh.visible = false;
+    }
+    this.activeCatFight = null;
+    this.dogTeaseChaosCooldown = 0;
+    this.dogSnapKnockCooldown = 0;
+    this.squirrelClimb = 0;
     for (const b of this.bloodDrops) {
       b.ttl = 0;
       b.mesh.visible = false;
@@ -796,6 +908,10 @@ export class BrownieGameEngine {
     this.watchman.reset();
     this.minu.reset();
     this.lulza.reset();
+    this.guardDog.reset();
+    for (const rc of this.rivalCats) {
+      rc.reset();
+    }
 
     this.heist = {
       salmonTin: false,
@@ -858,6 +974,8 @@ export class BrownieGameEngine {
       switchesFlipped: 0,
       carAlarmsTriggered: 0,
       deliveriesHeisted: 0,
+      dogsPissedOff: 0,
+      catFightsWon: 0,
       maxCombo: 0,
       chaosScore: 0,
       elapsedSeconds: 0,
@@ -947,6 +1065,22 @@ export class BrownieGameEngine {
       this.lulza.nuzzled = true;
       this.registerChaos(45, 'lulza_date');
       this.pushBubble('Lulza', '*mrrp-trill!* (happy slow-blink purr at Brownie)');
+    }
+
+    if (this.catPos.y < -9.0 && this.guardDog.getDogPosition().distanceTo(this.catPos) < 4.5) {
+      this.guardDog.pissOff(5.8);
+      this.pushBubble('Brownie', '*taunting hiss-meow at Kaalu behind his iron chain!*');
+    } else if (!this.activeCatFight) {
+      for (const rc of this.rivalCats) {
+        if (rc.state !== 'retreating' && Math.abs(rc.floorY - this.catPos.y) < 1.35 && rc.root.position.distanceTo(this.catPos) < 3.4) {
+          if (rc.root.position.distanceTo(this.catPos) < 1.95) {
+            this.startCatFight(rc);
+          } else {
+            this.pushBubble(rc.id, 'HSSSS!! Step one paw closer on my turf and see what happens!');
+          }
+          break;
+        }
+      }
     }
 
     if (this.phase === 'chaos') {
@@ -1794,6 +1928,24 @@ export class BrownieGameEngine {
       }
     }
 
+    // Animate flying fur tufts from local cat brawls
+    for (let i = 0; i < this.furTufts.length; i++) {
+      const ft = this.furTufts[i];
+      if (ft.ttl > 0) {
+        ft.ttl -= dt;
+        ft.vel.y -= 2.4 * dt;
+        ft.vel.x *= Math.exp(-2.2 * dt);
+        ft.vel.z *= Math.exp(-2.2 * dt);
+        ft.mesh.position.addScaledVector(ft.vel, dt);
+        ft.mesh.rotation.x += dt * 7;
+        ft.mesh.rotation.z += dt * 6;
+        if (ft.ttl <= 0 || ft.mesh.position.y < -12.2) {
+          ft.ttl = 0;
+          ft.mesh.visible = false;
+        }
+      }
+    }
+
     // Animate crimson blood droplets -> settle into floor splatter decals
     for (let i = 0; i < this.bloodDrops.length; i++) {
       const b = this.bloodDrops[i];
@@ -1983,6 +2135,52 @@ export class BrownieGameEngine {
         }
       }
       this.syncBrownieAndWorld(dt, 0);
+      return;
+    }
+
+    // Active Local Cat Brawl!
+    if (this.activeCatFight) {
+      const fight = this.activeCatFight;
+      fight.timer += dt;
+      fight.cat.update(dt, this.catPos);
+
+      const dx = fight.cat.root.position.x - this.catPos.x;
+      const dz = fight.cat.root.position.z - this.catPos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.02) {
+        this.catYaw = lerpAngle(this.catYaw, Math.atan2(dx, dz), 1 - Math.exp(-18 * dt));
+      }
+      if (d > 0.52) {
+        _v1.set(this.catPos.x + (dx / d) * dt * 2.4, fight.cat.floorY, this.catPos.z + (dz / d) * dt * 2.4);
+        const safeFight = this.resolveWallCollision(this.catPos, _v1, 0.15, fight.cat.floorY);
+        this.catPos.x = safeFight.x;
+        this.catPos.z = safeFight.z;
+      }
+      this.catPos.y = fight.cat.floorY + Math.abs(Math.sin(fight.timer * 15)) * 0.09;
+      this.actionState = 'pounce_attack';
+
+      if (fight.timer >= fight.nextTuftAt) {
+        fight.nextTuftAt += 0.28;
+        this.spawnFurTufts(this.catPos, 4);
+      }
+
+      if (fight.timer >= fight.duration) {
+        const defeated = fight.cat;
+        this.activeCatFight = null;
+        this.catPos.y = defeated.floorY;
+        this.lastSafeCatPos.copy(this.catPos);
+        this.grounded = true;
+        defeated.finishFightRetreat();
+        this.stats.catFightsWon += 1;
+        this.zoomiesMeter = Math.min(100, this.zoomiesMeter + 35);
+        this.registerChaos(65, 'cat_fight');
+        void this.audio.playSlot('zoomies_yowl');
+        this.pushBubble(defeated.id, `YOWW!! Okay okay, orange gangster wins! Retreating!!`);
+        this.pushBubble('Brownie', `Beat ${defeated.id} (${defeated.title}) in a fur-flying turf scrap!`);
+        this.actionOverride = 'pounce_attack';
+        this.actionOverrideTimer = 0.25;
+      }
+      this.syncBrownieAndWorld(dt, 2.8);
       return;
     }
 
@@ -2499,6 +2697,77 @@ export class BrownieGameEngine {
     // Update Street Gangster Minu & Girlfriend Cat Lulza
     this.minu.update(dt, this.catPos);
     this.lulza.update(dt, this.catPos);
+
+    // Update Chained Courtyard Guard Dog Kaalu
+    this.dogTeaseChaosCooldown = Math.max(0, this.dogTeaseChaosCooldown - dt);
+    this.dogSnapKnockCooldown = Math.max(0, this.dogSnapKnockCooldown - dt);
+    this.guardDog.update(dt, this.catPos, (isFirstPissOff) => {
+      this.audio.playDogBark(true);
+      this.pushBubble('Kaalu', 'WOOF WOOF WOOF!! *snaps taut iron chain at Brownie*');
+      this.watchman.sendToInvestigate(this.guardDog.stakePos, 5.5, false);
+      if (isFirstPissOff || this.dogTeaseChaosCooldown <= 0) {
+        this.dogTeaseChaosCooldown = 6.5;
+        this.stats.dogsPissedOff += 1;
+        this.registerChaos(55, 'dog_taunt');
+      }
+    });
+    if (
+      brownieOnGroundFloor &&
+      this.guardDog.mode === 'furious_barking' &&
+      this.dogSnapKnockCooldown <= 0 &&
+      this.catPos.y < -10.9 &&
+      this.guardDog.getDogPosition().distanceTo(this.catPos) < 0.72
+    ) {
+      this.dogSnapKnockCooldown = 1.6;
+      const away = _v1.copy(this.catPos).sub(this.guardDog.stakePos);
+      away.y = 0;
+      if (away.lengthSq() < 0.01) away.set(0, 0, -1);
+      away.normalize();
+      const targetPush = _v2.set(
+        this.catPos.x + away.x * 0.85,
+        -11.5,
+        this.catPos.z + away.z * 0.85,
+      );
+      const safePush = this.resolveWallCollision(this.catPos, targetPush, 0.15, -11.5);
+      this.catPos.copy(safePush);
+      this.pushBubble('Brownie', 'YIKES!! Dodged Kaalu’s snapping jaws right at the end of his chain!');
+    }
+
+    // Update Local Rival Cats (Shera on Street Gali, Bhura in Courtyard, Misty on Rooftop)
+    for (const rc of this.rivalCats) {
+      rc.update(dt, this.catPos, (hissingCat) => {
+        void this.audio.playSlot('chirp_ekekek');
+        this.pushBubble(hissingCat.id, `HSSSS!! Get off my ${hissingCat.id === 'Misty' ? 'rooftop' : 'turf'}, 4B ginger boy!`);
+      });
+    }
+
+    // Update Rooftop Perched Crows & Courtyard Palm Squirrel
+    const tSec = performance.now() * 0.001;
+    for (const crow of this.apartment.rooftopCrows) {
+      const d = crow.group.position.distanceTo(this.catPos);
+      if (d < 2.6) {
+        crow.headGroup.rotation.y = Math.sin(tSec * 9 + crow.phase) * 0.45;
+        crow.wingL.rotation.z = 0.25 + Math.abs(Math.sin(tSec * 14 + crow.phase)) * 0.75;
+        crow.wingR.rotation.z = -0.25 - Math.abs(Math.sin(tSec * 14 + crow.phase)) * 0.75;
+      } else {
+        crow.headGroup.rotation.y = Math.sin(tSec * 2.1 + crow.phase) * 0.28;
+        crow.headGroup.rotation.x = Math.max(0, Math.sin(tSec * 3.5 + crow.phase)) * 0.18;
+        crow.wingL.rotation.z = 0.08;
+        crow.wingR.rotation.z = -0.08;
+      }
+    }
+
+    const sq = this.apartment.squirrel;
+    const dSq = this.catPos.y < -8.0 ? sq.group.position.distanceTo(this.catPos) : 999;
+    const sqTargetClimb = dSq < 2.6 ? 1.0 : 0.0;
+    this.squirrelClimb = THREE.MathUtils.damp(this.squirrelClimb, sqTargetClimb, 6, dt);
+    sq.group.position.set(
+      THREE.MathUtils.lerp(sq.basePos.x, -14.52, this.squirrelClimb),
+      sq.basePos.y + this.squirrelClimb * 1.45,
+      THREE.MathUtils.lerp(sq.basePos.z, -3.52, this.squirrelClimb),
+    );
+    sq.group.rotation.x = -this.squirrelClimb * 1.1;
+    sq.tailGroup.rotation.x = -0.25 + Math.sin(tSec * (dSq < 2.6 ? 18 : 6)) * 0.24;
   }
 
   private tryJump() {
@@ -2693,6 +2962,43 @@ export class BrownieGameEngine {
       return;
     }
 
+    // 1.5 Fight Local Rival Cat (Shera / Bhura / Misty)!
+    if (!this.activeCatFight) {
+      for (const rc of this.rivalCats) {
+        if (
+          rc.state !== 'retreating' &&
+          Math.abs(rc.floorY - this.catPos.y) < 1.35 &&
+          rc.root.position.distanceTo(this.catPos) < 1.72
+        ) {
+          this.startCatFight(rc);
+          return;
+        }
+      }
+    }
+
+    // 1.75 Piss Off Chained Guard Dog Kaalu in Courtyard!
+    if (
+      this.catPos.y < -9.0 &&
+      !this.pounceAction.active &&
+      this.guardDog.getDogPosition().distanceTo(this.catPos) < 2.75
+    ) {
+      const dx = this.guardDog.getDogPosition().x - this.catPos.x;
+      const dz = this.guardDog.getDogPosition().z - this.catPos.z;
+      if (Math.hypot(dx, dz) > 0.05) this.catYaw = Math.atan2(dx, dz);
+      this.actionOverride = 'pounce_attack';
+      this.actionOverrideTimer = 0.45;
+      this.guardDog.pissOff(6.5);
+      this.audio.playDogBark(true);
+      void this.audio.playSlot('zoomies_yowl');
+      this.dogTeaseChaosCooldown = 6.5;
+      this.stats.dogsPissedOff += 1;
+      this.registerChaos(55, 'dog_taunt');
+      this.pushBubble('Brownie', '*bap-hiss right in front of Kaalu’s nose!*');
+      this.pushBubble('Kaalu', 'GRRRR WOOF WOOF!! *yanks iron chain until it groans*');
+      this.emitHud();
+      return;
+    }
+
     // 2. Back-Jump Shoulder Goblin on Atharva, Shruti, Neighbor 402, Neighbor 401, or Watchman Tiwari!
     const allHumans: Array<HoomanNPC | NeighborNPC | WatchmanNPC> = [
       ...this.hoomans,
@@ -2855,6 +3161,13 @@ export class BrownieGameEngine {
         if (closestProp.id === 'g_whistle') {
           this.audio.playWatchmanWhistle();
           this.pushBubble('Watchman', 'HEY!! MY BRASS SECURITY WHISTLE!!');
+        } else if (closestProp.id === 'g_dog_bone') {
+          this.guardDog.pissOff(7.0);
+          this.audio.playDogBark(true);
+          this.dogTeaseChaosCooldown = 6.5;
+          this.stats.dogsPissedOff += 1;
+          this.registerChaos(60, 'dog_taunt');
+          this.pushBubble('Kaalu', 'GRRRR!! DROP MY BONE YOU ORANGE THIEF!!');
         } else if (closestProp.id === 'g_fried_fish') {
           this.registerChaos(75, 'fried_fish_heist');
           this.pushBubble('Brownie', 'Stole Golden Fried Fish from Raju Chai Tapri!!');
@@ -3261,6 +3574,38 @@ export class BrownieGameEngine {
     }
   }
 
+  private spawnFurTufts(origin: THREE.Vector3, count: number) {
+    let spawned = 0;
+    for (let i = 0; i < this.furTufts.length && spawned < count; i++) {
+      const ft = this.furTufts[i];
+      if (ft.ttl <= 0) {
+        ft.mesh.visible = true;
+        ft.mesh.position.set(origin.x, origin.y + 0.16, origin.z);
+        ft.vel.set((Math.random() - 0.5) * 2.6, 1.0 + Math.random() * 1.5, (Math.random() - 0.5) * 2.6);
+        ft.ttl = 1.6;
+        spawned += 1;
+      }
+    }
+  }
+
+  private startCatFight(cat: RivalCatNPC) {
+    if (this.activeCatFight) return;
+    this.sitTargetPos = null;
+    this.sittingSpotId = null;
+    this.wallStareTimer = 0;
+    cat.startFight();
+    this.activeCatFight = {
+      cat,
+      timer: 0,
+      duration: 1.85,
+      nextTuftAt: 0.1,
+    };
+    this.audio.playCatFight();
+    this.spawnFurTufts(cat.root.position, 5);
+    this.pushBubble('Brownie', `THROWING PAWS WITH ${cat.id.toUpperCase()}!!`);
+    this.emitHud();
+  }
+
   private triggerGoblinHumanReaction(h: HoomanNPC | NeighborNPC | WatchmanNPC) {
     if (h.id === 'Neighbor 402') {
       this.pushBubble('Neighbor 402', 'ARRE!! THIS ORANGE DEMON IS ON MY BACK!!');
@@ -3460,6 +3805,12 @@ export class BrownieGameEngine {
     }
     if (prop.id === 'g_whistle' || prop.id === 'g_keychain') {
       this.pushBubble('Watchman', `Hey!! Leave the ${prop.label} alone!!`);
+      return;
+    }
+    if (prop.id === 'g_dog_bone') {
+      this.guardDog.pissOff(7.0);
+      this.audio.playDogBark(true);
+      this.pushBubble('Kaalu', 'WOOF!! STAY AWAY FROM MY BONE!!');
       return;
     }
     if (this.phase === 'chaos') {
@@ -3830,6 +4181,21 @@ export class BrownieGameEngine {
     ) {
       return '[E] Back-Jump Watchman Tiwari!';
     }
+    for (const rc of this.rivalCats) {
+      if (
+        rc.state !== 'retreating' &&
+        Math.abs(rc.floorY - this.catPos.y) < 1.35 &&
+        rc.root.position.distanceTo(this.catPos) < 1.72
+      ) {
+        return `[E] Fight ${rc.id} (${rc.title})!`;
+      }
+    }
+    if (
+      this.catPos.y < -9.0 &&
+      this.guardDog.getDogPosition().distanceTo(this.catPos) < 2.75
+    ) {
+      return '[E] Piss Off Chained Guard Dog Kaalu!';
+    }
 
     if (this.carryingPropId) {
       const prop = this.apartment.props.find((p) => p.id === this.carryingPropId);
@@ -3949,6 +4315,8 @@ export class BrownieGameEngine {
     this.tpRibbonMat.dispose();
     this.featherGeo.dispose();
     this.featherMat.dispose();
+    this.furTuftGeo.dispose();
+    this.furTuftMats.forEach((m) => m.dispose());
     this.bloodDropGeo.dispose();
     this.bloodDropMat.dispose();
     this.bloodSplatterTex.dispose();

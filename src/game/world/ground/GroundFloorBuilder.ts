@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { ApartmentTextures } from '../textures';
 import type { BoxCollider, InteractiveZone, PhysicsProp, PlatformSurface, WallMeshRecord } from '../ApartmentBuilder';
 import { buildParkedVehicles, createTrafficFleet } from './VehicleBuilder';
+import { buildCourtyardSquirrel, type CourtyardSquirrelResult } from '../../entities/AnimalBuilders';
 
 export interface GroundLampEmitter {
   pos: THREE.Vector3;
@@ -28,6 +29,8 @@ export interface BuiltGroundFloor {
     wetRoughness: number;
   }>;
   glowPools: THREE.MeshBasicMaterial[];
+  guardDogStakePos: THREE.Vector3;
+  squirrel: CourtyardSquirrelResult & { basePos: THREE.Vector3 };
 }
 
 function mergeStatic(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
@@ -594,6 +597,62 @@ export function buildGroundFloor(params: {
     radius: 0.85,
   });
 
+  // Courtyard Guard Dog "Kaalu" Wooden Kennel, Iron Chain Stake, Bowl & Stealable Bone (South Courtyard)
+  const guardDogStakePos = new THREE.Vector3(-13.45, gY, 2.55);
+  addBox(-12.95, gY + 0.28, 3.42, 0.72, 0.56, 0.68, walnutMat, {
+    collide: true,
+    platformLabel: 'Guard Dog Kennel Roof',
+  });
+  // Kennel dark arched entry cutout on North (-Z) face + pitched terracotta roof
+  addBox(-12.95, gY + 0.21, 3.07, 0.34, 0.42, 0.03, blackGraniteMat);
+  for (const [rx, rz] of [
+    [-0.19, 0.42],
+    [0.19, -0.42],
+  ]) {
+    const roofSlope = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.045, 0.78), terracottaMat);
+    roofSlope.position.set(-12.95 + rx, gY + 0.64, 3.42);
+    roofSlope.rotation.z = rz;
+    roofSlope.castShadow = true;
+    group.add(roofSlope);
+  }
+  // Iron Stake Post & Base Ring
+  const stakePin = new THREE.CylinderGeometry(0.025, 0.032, 0.24, 8);
+  stakePin.translate(guardDogStakePos.x, gY + 0.12, guardDogStakePos.z);
+  blackIronParts.push(stakePin);
+  const stakeCollar = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.008, 6, 12), chromeMat);
+  stakeCollar.rotation.x = Math.PI / 2;
+  stakeCollar.position.set(guardDogStakePos.x, gY + 0.18, guardDogStakePos.z);
+  group.add(stakeCollar);
+
+  // Red Metal Dog Food Bowl beside Kennel
+  const dogBowl = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.13, 0.15, 0.065, 14),
+    new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.38 }),
+  );
+  dogBowl.position.set(-12.42, gY + 0.032, 2.95);
+  group.add(dogBowl);
+
+  // Stealable / Knockable White Dog Bone right in Kaalu's guard radius!
+  const boneGroup = new THREE.Group();
+  const boneShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.14, 8), ceramicWhiteMat);
+  boneShaft.rotation.z = Math.PI / 2;
+  boneGroup.add(boneShaft);
+  for (const bx of [-0.072, 0.072]) {
+    for (const bz of [-0.014, 0.014]) {
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), ceramicWhiteMat);
+      knob.position.set(bx, 0, bz);
+      boneGroup.add(knob);
+    }
+  }
+  addPhysicsProp('g_dog_bone', 'Kaalu Guard Dog Bone', boneGroup, -13.15, gY + 0.04, 2.75, 0.065, 1.5, false, true);
+
+  // Indian Palm Squirrel foraging near North Courtyard Ashoka Tree
+  const sqBasePos = new THREE.Vector3(-14.32, gY, -3.15);
+  const squirrelBuilt = buildCourtyardSquirrel();
+  squirrelBuilt.group.position.copy(sqBasePos);
+  squirrelBuilt.group.rotation.y = 0.75;
+  group.add(squirrelBuilt.group);
+
   // Brick Gate Piers with Globe Lanterns & Wrought-Iron Gates (x = -15.5)
   const globeLanternMat = new THREE.MeshStandardMaterial({
     color: 0xfff3d1,
@@ -1072,5 +1131,10 @@ export function buildGroundFloor(params: {
     lampEmitters,
     wetMaterials,
     glowPools,
+    guardDogStakePos,
+    squirrel: {
+      ...squirrelBuilt,
+      basePos: sqBasePos,
+    },
   };
 }

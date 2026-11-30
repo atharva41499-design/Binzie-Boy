@@ -22,6 +22,9 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
             src={`${import.meta.env.BASE_URL}assets/aistudio/PXL_20260824_155835542_26236f33.jpg`}
             alt="Brownie the Binzie Cat"
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
             className="h-16 w-24 shrink-0 rounded-xl border border-amber-400/40 object-cover object-[52%_68%] shadow-lg sm:h-18 sm:w-28"
           />
           <div>

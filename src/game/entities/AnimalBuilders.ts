@@ -480,3 +480,621 @@ export function buildGoldfishActor(): THREE.Group {
 
   return fishGroup;
 }
+
+export interface SculptedGuardDogResult {
+  group: THREE.Group;
+  bodyGroup: THREE.Group;
+  headGroup: THREE.Group;
+  jawGroup: THREE.Group;
+  tailGroup: THREE.Group;
+  legs: THREE.Group[];
+  collarAnchor: THREE.Object3D;
+}
+
+export function buildChainedGuardDog(furBumpTex?: THREE.Texture): SculptedGuardDogResult {
+  const dogGroup = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  dogGroup.add(bodyGroup);
+
+  const coatMat = new THREE.MeshStandardMaterial({
+    color: 0xc28a4b,
+    bumpMap: furBumpTex ?? null,
+    bumpScale: 0.004,
+    roughness: 0.84,
+  });
+  const saddleMat = new THREE.MeshStandardMaterial({
+    color: 0x261d17,
+    bumpMap: furBumpTex ?? null,
+    bumpScale: 0.004,
+    roughness: 0.88,
+  });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xe6c79c, roughness: 0.88 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x161210, roughness: 0.25 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.42 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.86, roughness: 0.24 });
+  const fangMat = new THREE.MeshStandardMaterial({ color: 0xf8f6f0, roughness: 0.28 });
+  const tongueMat = new THREE.MeshStandardMaterial({ color: 0xe15f76, roughness: 0.36 });
+
+  // Muscular torso along Z (ground up to ~0.50m shoulder height)
+  const torsoGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.005, -0.34),
+      new THREE.Vector2(0.115, -0.28),
+      new THREE.Vector2(0.128, -0.10),
+      new THREE.Vector2(0.150, 0.12),
+      new THREE.Vector2(0.145, 0.26),
+      new THREE.Vector2(0.092, 0.34),
+      new THREE.Vector2(0.005, 0.36),
+    ],
+    18,
+  );
+  torsoGeo.rotateX(Math.PI / 2);
+  const torso = new THREE.Mesh(torsoGeo, coatMat);
+  torso.scale.set(0.95, 1.04, 1.0);
+  torso.position.set(0, 0.38, 0.0);
+  torso.castShadow = true;
+  bodyGroup.add(torso);
+
+  // Dark Shepherd-mix back saddle + cream chest blaze
+  const saddle = new THREE.Mesh(new THREE.SphereGeometry(0.138, 14, 10), saddleMat);
+  saddle.scale.set(0.92, 0.72, 1.75);
+  saddle.position.set(0, 0.43, -0.02);
+  bodyGroup.add(saddle);
+
+  const chestBlaze = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), bellyMat);
+  chestBlaze.scale.set(0.84, 1.05, 0.72);
+  chestBlaze.position.set(0, 0.36, 0.26);
+  bodyGroup.add(chestBlaze);
+
+  // 4 Articulated sturdy legs
+  const legGeo = new THREE.CapsuleGeometry(0.042, 0.20, 5, 10);
+  const pawGeo = new THREE.SphereGeometry(0.046, 10, 8);
+  const legSpecs: Array<[number, number, boolean]> = [
+    [-0.10, 0.22, true],
+    [0.10, 0.22, true],
+    [-0.105, -0.22, false],
+    [0.105, -0.22, false],
+  ];
+  const legs: THREE.Group[] = [];
+  for (const [lx, lz] of legSpecs) {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(lx, 0.30, lz);
+    const limb = new THREE.Mesh(legGeo, coatMat);
+    limb.position.y = -0.14;
+    limb.castShadow = true;
+    legPivot.add(limb);
+
+    const paw = new THREE.Mesh(pawGeo, bellyMat);
+    paw.scale.set(0.95, 0.58, 1.25);
+    paw.position.set(0, -0.275, 0.02);
+    legPivot.add(paw);
+
+    bodyGroup.add(legPivot);
+    legs.push(legPivot);
+  }
+
+  // Thick neck + Red Spiked Guard Collar + Heavy Ring Anchor
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.125, 0.20, 14), coatMat);
+  neck.position.set(0, 0.49, 0.28);
+  neck.rotation.x = 0.48;
+  neck.castShadow = true;
+  bodyGroup.add(neck);
+
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.022, 8, 18), collarMat);
+  collar.rotation.x = Math.PI / 2 + 0.45;
+  collar.position.set(0, 0.51, 0.30);
+  bodyGroup.add(collar);
+
+  // Brass/steel collar spikes
+  const spikeGeo = new THREE.ConeGeometry(0.012, 0.032, 6);
+  for (let si = 0; si < 8; si++) {
+    const ang = (si / 8) * Math.PI * 2;
+    if (Math.sin(ang) < -0.5) continue;
+    const sp = new THREE.Mesh(spikeGeo, steelMat);
+    sp.position.set(Math.cos(ang) * 0.128, 0.51 + Math.sin(ang) * 0.04, 0.30 + Math.sin(ang) * 0.11);
+    sp.rotation.z = -Math.cos(ang) * 1.1;
+    sp.rotation.x = Math.sin(ang) * 0.9;
+    bodyGroup.add(sp);
+  }
+
+  const collarAnchor = new THREE.Object3D();
+  collarAnchor.position.set(0, 0.44, 0.39);
+  bodyGroup.add(collarAnchor);
+
+  const dRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.006, 6, 12), steelMat);
+  dRing.position.copy(collarAnchor.position);
+  bodyGroup.add(dRing);
+
+  // Expressive Head + Dark Snout + Hinged Snarling Jaw + Fangs + Pointed Ears
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.61, 0.36);
+  bodyGroup.add(headGroup);
+
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.122, 16, 14), coatMat);
+  cranium.scale.set(0.98, 0.96, 1.06);
+  cranium.castShadow = true;
+  headGroup.add(cranium);
+
+  const browRidge = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.11, 4, 8), saddleMat);
+  browRidge.rotation.z = Math.PI / 2;
+  browRidge.position.set(0, 0.046, 0.094);
+  headGroup.add(browRidge);
+
+  const snout = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.088, 6, 10), saddleMat);
+  snout.rotation.x = Math.PI / 2;
+  snout.scale.set(1.06, 0.88, 1.0);
+  snout.position.set(0, -0.012, 0.128);
+  headGroup.add(snout);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), darkMat);
+  nose.scale.set(1.2, 0.85, 0.9);
+  nose.position.set(0, 0.004, 0.194);
+  headGroup.add(nose);
+
+  // Hinged Lower Jaw with fangs + tongue
+  const jawGroup = new THREE.Group();
+  jawGroup.position.set(0, -0.048, 0.072);
+  headGroup.add(jawGroup);
+
+  const lowerJaw = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.072, 5, 8), saddleMat);
+  lowerJaw.rotation.x = Math.PI / 2;
+  lowerJaw.scale.set(1.0, 0.65, 1.0);
+  lowerJaw.position.set(0, -0.008, 0.056);
+  jawGroup.add(lowerJaw);
+
+  const tongue = new THREE.Mesh(new THREE.CapsuleGeometry(0.015, 0.035, 4, 8), tongueMat);
+  tongue.rotation.x = Math.PI / 2 + 0.18;
+  tongue.scale.set(1.1, 0.4, 1.0);
+  tongue.position.set(0, 0.004, 0.072);
+  jawGroup.add(tongue);
+
+  for (const fx of [-0.022, 0.022]) {
+    const upperFang = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.022, 6), fangMat);
+    upperFang.rotation.x = Math.PI;
+    upperFang.position.set(fx, -0.042, 0.165);
+    headGroup.add(upperFang);
+
+    const lowerFang = new THREE.Mesh(new THREE.ConeGeometry(0.0055, 0.018, 6), fangMat);
+    lowerFang.position.set(fx * 0.9, 0.008, 0.092);
+    jawGroup.add(lowerFang);
+  }
+
+  // Intense dark eyes with amber rim & catchlight
+  const irisMat = new THREE.MeshBasicMaterial({ color: 0xc26c1d });
+  const catchMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  for (const sx of [-0.050, 0.050]) {
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.020, 10, 8), irisMat);
+    iris.position.set(sx, 0.028, 0.098);
+    headGroup.add(iris);
+    const pup = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), darkMat);
+    pup.position.set(sx * 1.03, 0.028, 0.109);
+    headGroup.add(pup);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 6, 6), catchMat);
+    glint.position.set(sx - 0.004, 0.034, 0.119);
+    headGroup.add(glint);
+  }
+
+  // Pointed Upright Shepherd-mix Ears
+  const earShape = new THREE.Shape();
+  earShape.moveTo(-0.038, 0);
+  earShape.quadraticCurveTo(-0.028, 0.072, 0, 0.112);
+  earShape.quadraticCurveTo(0.028, 0.072, 0.038, 0);
+  earShape.closePath();
+  const earGeo = new THREE.ExtrudeGeometry(earShape, {
+    depth: 0.014,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.003,
+    bevelSegments: 2,
+  });
+  earGeo.center();
+  for (const sx of [-1, 1]) {
+    const earG = new THREE.Group();
+    earG.position.set(sx * 0.076, 0.118, -0.014);
+    earG.rotation.z = -sx * 0.18;
+    earG.rotation.y = sx * 0.22;
+    const outer = new THREE.Mesh(earGeo, saddleMat);
+    outer.position.y = 0.042;
+    earG.add(outer);
+    const inner = new THREE.Mesh(earGeo, bellyMat);
+    inner.scale.set(0.62, 0.65, 0.72);
+    inner.position.set(0, 0.034, 0.006);
+    earG.add(inner);
+    headGroup.add(earG);
+  }
+
+  // Articulated Bushy Curved Tail
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0, 0.44, -0.32);
+  bodyGroup.add(tailGroup);
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0.08, -0.10),
+    new THREE.Vector3(0, 0.19, -0.14),
+    new THREE.Vector3(0, 0.28, -0.09),
+  ]);
+  const tailMesh = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 12, 0.030, 8, false), saddleMat);
+  tailMesh.castShadow = true;
+  tailGroup.add(tailMesh);
+
+  return {
+    group: dogGroup,
+    bodyGroup,
+    headGroup,
+    jawGroup,
+    tailGroup,
+    legs,
+    collarAnchor,
+  };
+}
+
+export type RivalCatCoat = 'tuxedo' | 'tabby' | 'calico_roof';
+
+export interface SculptedRivalCatResult {
+  group: THREE.Group;
+  bodyRig: THREE.Group;
+  headGroup: THREE.Group;
+  jawGroup: THREE.Group;
+  earL: THREE.Group;
+  earR: THREE.Group;
+  tailSegs: THREE.Group[];
+  legs: THREE.Group[];
+}
+
+export function buildRivalCat(coat: RivalCatCoat, furBumpTex?: THREE.Texture): SculptedRivalCatResult {
+  const root = new THREE.Group();
+  const bodyRig = new THREE.Group();
+  bodyRig.position.set(0, 0.145, 0);
+  root.add(bodyRig);
+
+  const primaryHex = coat === 'tuxedo' ? 0x1a1c22 : coat === 'tabby' ? 0x6b6054 : 0x3b2c25;
+  const secondaryHex = coat === 'tuxedo' ? 0xf3f1ec : coat === 'tabby' ? 0xc2b29b : 0xd98038;
+  const collarHex = coat === 'tuxedo' ? 0x2563eb : coat === 'tabby' ? 0x16a34a : 0xd97706;
+  const eyeHex = coat === 'tuxedo' ? 0x6ee7b7 : coat === 'tabby' ? 0xfacc15 : 0xf59e0b;
+
+  const coatMat = new THREE.MeshStandardMaterial({
+    color: primaryHex,
+    bumpMap: furBumpTex ?? null,
+    bumpScale: 0.004,
+    roughness: 0.85,
+  });
+  const patchMat = new THREE.MeshStandardMaterial({
+    color: secondaryHex,
+    bumpMap: furBumpTex ?? null,
+    bumpScale: 0.004,
+    roughness: 0.86,
+  });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.9 });
+  const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xe69f98, roughness: 0.82 });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0x3b282b, roughness: 0.45 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: collarHex, roughness: 0.45 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: eyeHex });
+  const darkMat = new THREE.MeshBasicMaterial({ color: 0x100c0b });
+
+  // Sleek alley cat torso
+  const torsoGeo = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.004, -0.195),
+      new THREE.Vector2(0.056, -0.160),
+      new THREE.Vector2(0.072, -0.075),
+      new THREE.Vector2(0.064, 0.015),
+      new THREE.Vector2(0.072, 0.095),
+      new THREE.Vector2(0.054, 0.155),
+      new THREE.Vector2(0.004, 0.180),
+    ],
+    16,
+  );
+  torsoGeo.rotateX(Math.PI / 2);
+  const torso = new THREE.Mesh(torsoGeo, coatMat);
+  torso.castShadow = true;
+  bodyRig.add(torso);
+
+  // Coat markings (tuxedo bib, tabby stripes, or calico saddle)
+  if (coat === 'tuxedo') {
+    const bib = new THREE.Mesh(new THREE.SphereGeometry(0.054, 12, 10), patchMat);
+    bib.scale.set(0.88, 1.08, 0.72);
+    bib.position.set(0, -0.01, 0.125);
+    bodyRig.add(bib);
+  } else if (coat === 'tabby') {
+    for (const sz of [-0.09, -0.01, 0.07]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.009, 6, 14, Math.PI * 1.15), stripeMat);
+      band.rotation.z = -Math.PI * 0.075;
+      band.position.set(0, 0.008, sz);
+      bodyRig.add(band);
+    }
+  } else {
+    const cal = new THREE.Mesh(new THREE.SphereGeometry(0.060, 12, 10), patchMat);
+    cal.scale.set(0.85, 0.72, 1.4);
+    cal.position.set(0.022, 0.032, -0.02);
+    bodyRig.add(cal);
+  }
+
+  // Collar
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.054, 0.008, 6, 14), collarMat);
+  collar.rotation.x = Math.PI / 2 + 0.3;
+  collar.position.set(0, 0.046, 0.152);
+  bodyRig.add(collar);
+
+  // 4 Articulated feline legs with white/tan mittens
+  const legs: THREE.Group[] = [];
+  const legGeo = new THREE.CapsuleGeometry(0.022, 0.092, 5, 8);
+  const pawGeo = new THREE.SphereGeometry(0.023, 8, 8);
+  const legPos: Array<[number, number]> = [
+    [-0.048, 0.105],
+    [0.048, 0.105],
+    [-0.052, -0.115],
+    [0.052, -0.115],
+  ];
+  for (const [lx, lz] of legPos) {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(lx, -0.015, lz);
+    const limb = new THREE.Mesh(legGeo, coatMat);
+    limb.position.y = -0.062;
+    limb.castShadow = true;
+    legPivot.add(limb);
+
+    const paw = new THREE.Mesh(pawGeo, coat === 'tuxedo' || coat === 'calico_roof' ? patchMat : coatMat);
+    paw.scale.set(0.95, 0.62, 1.2);
+    paw.position.set(0, -0.118, 0.012);
+    legPivot.add(paw);
+
+    bodyRig.add(legPivot);
+    legs.push(legPivot);
+  }
+
+  // Feline Head + Ears + Hissing Jaw
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.105, 0.178);
+  bodyRig.add(headGroup);
+
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 14), coatMat);
+  cranium.scale.set(1.06, 0.94, 0.98);
+  cranium.castShadow = true;
+  headGroup.add(cranium);
+
+  const muzzle = new THREE.Mesh(
+    new THREE.SphereGeometry(0.030, 10, 8),
+    coat === 'tuxedo' ? patchMat : coatMat,
+  );
+  muzzle.scale.set(1.12, 0.78, 0.92);
+  muzzle.position.set(0, -0.022, 0.058);
+  headGroup.add(muzzle);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.010, 8, 6), noseMat);
+  nose.position.set(0, -0.010, 0.084);
+  headGroup.add(nose);
+
+  const jawGroup = new THREE.Group();
+  jawGroup.position.set(0, -0.036, 0.032);
+  headGroup.add(jawGroup);
+  const lowerJaw = new THREE.Mesh(
+    new THREE.SphereGeometry(0.018, 8, 6),
+    coat === 'tuxedo' ? patchMat : coatMat,
+  );
+  lowerJaw.scale.set(1.0, 0.55, 1.15);
+  lowerJaw.position.set(0, -0.004, 0.026);
+  jawGroup.add(lowerJaw);
+
+  for (const sx of [-0.030, 0.030]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), eyeMat);
+    eye.position.set(sx, 0.012, 0.062);
+    headGroup.add(eye);
+    const pup = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), darkMat);
+    pup.scale.set(0.42, 1.0, 0.8);
+    pup.position.set(sx * 1.03, 0.012, 0.071);
+    headGroup.add(pup);
+  }
+
+  // Pointed Cat Ears (left & right groups for flattening when hissing)
+  const earShape = new THREE.Shape();
+  earShape.moveTo(-0.024, 0);
+  earShape.quadraticCurveTo(-0.018, 0.034, 0, 0.054);
+  earShape.quadraticCurveTo(0.018, 0.034, 0.024, 0);
+  earShape.closePath();
+  const earGeo = new THREE.ExtrudeGeometry(earShape, {
+    depth: 0.010,
+    bevelEnabled: true,
+    bevelThickness: 0.003,
+    bevelSize: 0.003,
+    bevelSegments: 2,
+  });
+  earGeo.center();
+
+  const makeEar = (sx: number) => {
+    const g = new THREE.Group();
+    g.position.set(sx * 0.048, 0.064, -0.006);
+    g.rotation.z = -sx * 0.24;
+    g.rotation.y = sx * 0.14;
+    const outer = new THREE.Mesh(earGeo, coatMat);
+    outer.position.y = 0.020;
+    g.add(outer);
+    const inner = new THREE.Mesh(earGeo, innerEarMat);
+    inner.scale.set(0.62, 0.65, 0.72);
+    inner.position.set(0, 0.016, 0.005);
+    g.add(inner);
+    headGroup.add(g);
+    return g;
+  };
+  const earL = makeEar(-1);
+  const earR = makeEar(1);
+
+  // Segmented Tail (3 segments so it curves or puffs upright like a bottlebrush)
+  const tailSegs: THREE.Group[] = [];
+  let parentTail: THREE.Object3D = bodyRig;
+  for (let i = 0; i < 3; i++) {
+    const seg = new THREE.Group();
+    if (i === 0) seg.position.set(0, 0.028, -0.175);
+    else seg.position.set(0, 0, -0.078);
+    const segMesh = new THREE.Mesh(
+      new THREE.CapsuleGeometry(i === 2 ? 0.019 : 0.022, 0.068, 4, 8),
+      coat === 'tuxedo' && i === 2 ? patchMat : coatMat,
+    );
+    segMesh.rotation.x = Math.PI / 2;
+    segMesh.position.z = -0.038;
+    seg.add(segMesh);
+    parentTail.add(seg);
+    tailSegs.push(seg);
+    parentTail = seg;
+  }
+
+  return {
+    group: root,
+    bodyRig,
+    headGroup,
+    jawGroup,
+    earL,
+    earR,
+    tailSegs,
+    legs,
+  };
+}
+
+export interface PerchedCrowResult {
+  group: THREE.Group;
+  headGroup: THREE.Group;
+  wingL: THREE.Mesh;
+  wingR: THREE.Mesh;
+}
+
+export function buildPerchedCrow(): PerchedCrowResult {
+  ensurePigeonGeometries();
+  const group = new THREE.Group();
+
+  const crowBlackMat = new THREE.MeshStandardMaterial({ color: 0x16181e, roughness: 0.42, metalness: 0.25 });
+  const crowNapeMat = new THREE.MeshStandardMaterial({ color: 0x4b535e, roughness: 0.62 });
+  const beakMat = new THREE.MeshStandardMaterial({ color: 0x1f2228, roughness: 0.35 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0b0b0c });
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  for (const sx of [-0.025, 0.025]) {
+    const leg = new THREE.Mesh(pigeonLegGeo, beakMat);
+    leg.position.set(sx, 0.036, -0.01);
+    group.add(leg);
+  }
+
+  const body = new THREE.Mesh(pigeonBodyGeo, crowBlackMat);
+  body.scale.set(0.95, 0.96, 1.12);
+  body.position.set(0, 0.118, 0);
+  body.rotation.x = -0.26;
+  body.castShadow = true;
+  group.add(body);
+
+  // Indian House Crow signature smoky grey neck collar
+  const neck = new THREE.Mesh(pigeonNeckGeo, crowNapeMat);
+  neck.position.set(0, 0.138, 0.072);
+  neck.rotation.x = 0.28;
+  group.add(neck);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.214, 0.095);
+  group.add(headGroup);
+
+  const head = new THREE.Mesh(pigeonHeadGeo, crowBlackMat);
+  head.scale.set(0.92, 0.96, 1.15);
+  headGroup.add(head);
+
+  for (const sx of [-0.028, 0.028]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), eyeMat);
+    eye.position.set(sx, 0.005, 0.014);
+    headGroup.add(eye);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0028, 5, 5), glintMat);
+    glint.position.set(sx * 1.08, 0.007, 0.019);
+    headGroup.add(glint);
+  }
+
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.058, 8), beakMat);
+  beak.rotation.x = Math.PI / 2 + 0.08;
+  beak.position.set(0, -0.006, 0.056);
+  headGroup.add(beak);
+
+  const wingL = new THREE.Mesh(pigeonWingGeo, crowBlackMat);
+  wingL.position.set(-0.062, 0.132, 0.01);
+  wingL.rotation.set(0.14, 0.04, 0.15);
+  group.add(wingL);
+
+  const wingR = new THREE.Mesh(pigeonWingGeo, crowBlackMat);
+  wingR.scale.x = -1;
+  wingR.position.set(0.062, 0.132, 0.01);
+  wingR.rotation.set(0.14, -0.04, -0.15);
+  group.add(wingR);
+
+  const tail = new THREE.Mesh(pigeonTailGeo, crowBlackMat);
+  tail.position.set(0, 0.084, -0.105);
+  tail.rotation.x = 0.24;
+  group.add(tail);
+
+  return { group, headGroup, wingL, wingR };
+}
+
+export interface CourtyardSquirrelResult {
+  group: THREE.Group;
+  tailGroup: THREE.Group;
+}
+
+export function buildCourtyardSquirrel(): CourtyardSquirrelResult {
+  const sqGroup = new THREE.Group();
+
+  const furMat = new THREE.MeshStandardMaterial({ color: 0x8a6443, roughness: 0.85 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xefe3c8, roughness: 0.88 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xdfc9a6, roughness: 0.88 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0e0b0a });
+
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.075, 5, 10), furMat);
+  body.rotation.x = Math.PI / 2 - 0.35;
+  body.position.set(0, 0.058, 0);
+  body.castShadow = true;
+  sqGroup.add(body);
+
+  // Three Indian Palm Squirrel dorsal cream stripes
+  for (const sx of [-0.016, 0, 0.016]) {
+    const stripe = new THREE.Mesh(new THREE.CapsuleGeometry(0.005, 0.062, 3, 6), stripeMat);
+    stripe.rotation.x = Math.PI / 2 - 0.35;
+    stripe.position.set(sx, 0.082, -0.006);
+    sqGroup.add(stripe);
+  }
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), furMat);
+  head.scale.set(0.95, 0.92, 1.15);
+  head.position.set(0, 0.095, 0.058);
+  sqGroup.add(head);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 6), eyeMat);
+  nose.position.set(0, 0.090, 0.090);
+  sqGroup.add(nose);
+
+  for (const sx of [-0.020, 0.020]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.020, 6), furMat);
+    ear.position.set(sx * 0.8, 0.124, 0.044);
+    sqGroup.add(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.005, 6, 6), eyeMat);
+    eye.position.set(sx, 0.100, 0.072);
+    sqGroup.add(eye);
+  }
+
+  for (const [lx, lz] of [
+    [-0.024, 0.04],
+    [0.024, 0.04],
+    [-0.028, -0.035],
+    [0.028, -0.035],
+  ]) {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.024, 3, 6), bellyMat);
+    leg.position.set(lx, 0.018, lz);
+    sqGroup.add(leg);
+  }
+
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0, 0.056, -0.052);
+  sqGroup.add(tailGroup);
+  const tCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0.055, -0.045),
+    new THREE.Vector3(0, 0.125, -0.028),
+    new THREE.Vector3(0, 0.150, 0.020),
+  ]);
+  const tail = new THREE.Mesh(new THREE.TubeGeometry(tCurve, 12, 0.022, 8, false), furMat);
+  tail.castShadow = true;
+  tailGroup.add(tail);
+
+  return { group: sqGroup, tailGroup };
+}
+

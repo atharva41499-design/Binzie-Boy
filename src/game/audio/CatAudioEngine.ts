@@ -794,24 +794,27 @@ export class CatAudioEngine {
     }
   }
 
-  public playDogBark() {
+  public playDogBark(heavy = false) {
     const ctx = this.ensureContext();
     if (!ctx || this.muted) return;
     const now = ctx.currentTime;
-    [0, 0.22].forEach((offset, i) => {
+    const offsets = heavy ? [0, 0.19, 0.40] : [0, 0.22];
+    offsets.forEach((offset, i) => {
       const t = now + offset;
       const osc = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(i === 0 ? 390 : 440, t);
-      osc.frequency.exponentialRampToValueAtTime(195, t + 0.14);
+      const startFreq = heavy ? (i % 2 === 0 ? 225 : 255) : i === 0 ? 390 : 440;
+      const endFreq = heavy ? 92 : 195;
+      osc.frequency.setValueAtTime(startFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, t + (heavy ? 0.17 : 0.14));
       filter.type = 'bandpass';
-      filter.frequency.value = 820;
-      filter.Q.value = 1.6;
+      filter.frequency.value = heavy ? 520 : 820;
+      filter.Q.value = heavy ? 1.3 : 1.6;
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.24, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      gain.gain.linearRampToValueAtTime(heavy ? 0.30 : 0.24, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.19 : 0.16));
       osc.connect(filter);
       filter.connect(gain);
       this.routeOutput(gain);
@@ -821,8 +824,108 @@ export class CatAudioEngine {
         gain.disconnect();
       };
       osc.start(t);
-      osc.stop(t + 0.17);
+      osc.stop(t + (heavy ? 0.20 : 0.17));
     });
+
+    // Metallic chain clink for heavy guard dog surges
+    if (heavy) {
+      [0.06, 0.24, 0.44].forEach((offset) => {
+        const t = now + offset;
+        const clink = ctx.createOscillator();
+        const clinkGain = ctx.createGain();
+        clink.type = 'triangle';
+        clink.frequency.setValueAtTime(2200 + Math.random() * 650, t);
+        clink.frequency.exponentialRampToValueAtTime(980, t + 0.055);
+        clinkGain.gain.setValueAtTime(0.001, t);
+        clinkGain.gain.linearRampToValueAtTime(0.09, t + 0.006);
+        clinkGain.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+        clink.connect(clinkGain);
+        this.routeOutput(clinkGain);
+        clink.onended = () => {
+          clink.disconnect();
+          clinkGain.disconnect();
+        };
+        clink.start(t);
+        clink.stop(t + 0.07);
+      });
+    }
+  }
+
+  public playCatFight() {
+    const ctx = this.ensureContext();
+    if (!ctx || this.muted) return;
+    const now = ctx.currentTime;
+
+    // Alternating cat yowls / screech swells
+    [0, 0.26, 0.56].forEach((offset, idx) => {
+      const t = now + offset;
+      const osc = ctx.createOscillator();
+      const vib = ctx.createOscillator();
+      const vibGain = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'sawtooth';
+      const f0 = idx === 1 ? 780 : 620;
+      const fPeak = idx === 1 ? 1080 : 940;
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.linearRampToValueAtTime(fPeak, t + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(410, t + 0.25);
+
+      vib.type = 'sine';
+      vib.frequency.value = 34;
+      vibGain.gain.value = 42;
+      vib.connect(vibGain);
+      vibGain.connect(osc.frequency);
+
+      filter.type = 'bandpass';
+      filter.frequency.value = 1400;
+      filter.Q.value = 1.8;
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.20, t + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      this.routeOutput(gain);
+      osc.onended = () => {
+        osc.disconnect();
+        vib.disconnect();
+        vibGain.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      };
+      osc.start(t);
+      vib.start(t);
+      osc.stop(t + 0.27);
+      vib.stop(t + 0.27);
+    });
+
+    // Rapid paw-swipe thwacks & hiss noise burst
+    const len = Math.floor(ctx.sampleRate * 0.45);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.16));
+    }
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = buf;
+    const hFilter = ctx.createBiquadFilter();
+    hFilter.type = 'highpass';
+    hFilter.frequency.value = 2200;
+    const hGain = ctx.createGain();
+    hGain.gain.setValueAtTime(0.14, now + 0.08);
+    hGain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+    hiss.connect(hFilter);
+    hFilter.connect(hGain);
+    this.routeOutput(hGain);
+    hiss.onended = () => {
+      hiss.disconnect();
+      hFilter.disconnect();
+      hGain.disconnect();
+    };
+    hiss.start(now + 0.08);
   }
 
   public playCarAlarm() {

@@ -220,18 +220,17 @@ function ensureHumanGeometries() {
     false,
   );
 
-  // Groomed full jaw/chin beard shell (trimmed cleanly around cheek/chin)
+  // Light, neatly trimmed jawline & chin beard (keeps cheeks, smile, and lower face clearly visible)
   fullBeardGeo = new THREE.LatheGeometry(
     [
-      new THREE.Vector2(0.002, -0.136),
-      new THREE.Vector2(0.056, -0.123),
-      new THREE.Vector2(0.091, -0.088),
-      new THREE.Vector2(0.111, -0.040),
-      new THREE.Vector2(0.114, -0.012),
+      new THREE.Vector2(0.002, -0.130),
+      new THREE.Vector2(0.050, -0.117),
+      new THREE.Vector2(0.084, -0.086),
+      new THREE.Vector2(0.095, -0.066),
     ],
-    18,
-    -Math.PI * 0.44,
-    Math.PI * 0.88,
+    16,
+    -Math.PI * 0.34,
+    Math.PI * 0.68,
   );
 
   const brimShape = new THREE.Shape();
@@ -681,31 +680,22 @@ export function buildHumanHead(opts: HumanHeadOptions): THREE.Group {
   mouth.position.set(0, -0.052, 0.098);
   headGroup.add(mouth);
 
-  // Groomed Beard + Sideburns + Mustache
+  // Light Trimmed Jawline Beard + Subtle Mustache
   if (opts.beard === 'full_groomed') {
     const beardShell = new THREE.Mesh(fullBeardGeo, opts.hairMat);
-    beardShell.scale.set(0.97, 1.02, 1.01);
+    beardShell.scale.set(0.95, 1.0, 0.98);
     headGroup.add(beardShell);
 
-    const chinGoatee = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), opts.hairMat);
-    chinGoatee.scale.set(1.25, 0.85, 0.8);
-    chinGoatee.position.set(0, -0.086, 0.084);
-    headGroup.add(chinGoatee);
-
-    const underLip = new THREE.Mesh(new THREE.CapsuleGeometry(0.007, 0.014, 4, 6), opts.hairMat);
-    underLip.position.set(0, -0.068, 0.095);
-    headGroup.add(underLip);
-
-    for (const sx of [-0.092, 0.092]) {
-      const sb = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.048, 4, 8), opts.hairMat);
-      sb.position.set(sx, -0.018, 0.032);
-      sb.rotation.x = 0.25;
+    for (const sx of [-0.088, 0.088]) {
+      const sb = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.036, 4, 8), opts.hairMat);
+      sb.position.set(sx, -0.022, 0.028);
+      sb.rotation.x = 0.32;
       headGroup.add(sb);
     }
 
     const stache = new THREE.Mesh(mustacheTrimmedGeo, opts.hairMat);
-    stache.scale.set(1.08, 1.12, 1.08);
-    stache.position.set(0, -0.031, 0.104);
+    stache.scale.set(0.92, 0.72, 0.85);
+    stache.position.set(0, -0.033, 0.103);
     headGroup.add(stache);
   } else if (opts.mustache === 'handlebar') {
     const m = new THREE.Mesh(mustacheHandlebarGeo, opts.hairMat);
@@ -719,38 +709,45 @@ export function buildHumanHead(opts: HumanHeadOptions): THREE.Group {
 
   // Hairstyles (zero BoxGeometry hair blocks!)
   if (opts.hairStyle === 'messy_fade_spiky') {
-    // Buzzed/faded close back & sides + thick swept-up messy spiky top (matches Atharva's photos)
+    // Clean tapered back & sides + natural full hairline + textured messy spiky top
     const fadeBack = new THREE.Mesh(
       new THREE.SphereGeometry(0.111, 16, 12, Math.PI * 0.52, Math.PI * 0.96, Math.PI * 0.28, Math.PI * 0.56),
       opts.hairMat,
     );
     fadeBack.scale.set(0.95, 0.94, 0.98);
-    fadeBack.position.set(0, -0.008, -0.008);
+    fadeBack.position.set(0, -0.006, -0.006);
     headGroup.add(fadeBack);
 
-    const fadeCap = new THREE.Mesh(new THREE.SphereGeometry(0.116, 16, 12), opts.hairMat);
-    fadeCap.scale.set(0.98, 0.86, 1.03);
-    fadeCap.position.set(0, 0.040, -0.016);
+    const fadeCap = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), opts.hairMat);
+    fadeCap.scale.set(0.99, 0.88, 1.02);
+    fadeCap.position.set(0, 0.058, -0.022);
     headGroup.add(fadeCap);
 
-    const topCrown = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.092, 6, 12), opts.hairMat);
-    topCrown.rotation.x = Math.PI / 2 - 0.18;
-    topCrown.scale.set(1.20, 0.94, 0.74);
-    topCrown.position.set(0, 0.106, 0.008);
+    // Full front hairline dome above eyebrows (y >= 0.073) so forehead looks natural & full
+    const frontHairline = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.092, 6, 12), opts.hairMat);
+    frontHairline.rotation.z = Math.PI / 2;
+    frontHairline.scale.set(0.68, 1.0, 0.92);
+    frontHairline.position.set(0, 0.102, 0.056);
+    headGroup.add(frontHairline);
+
+    const topCrown = new THREE.Mesh(new THREE.CapsuleGeometry(0.070, 0.098, 6, 12), opts.hairMat);
+    topCrown.rotation.x = Math.PI / 2 - 0.14;
+    topCrown.scale.set(1.20, 0.96, 0.72);
+    topCrown.position.set(0, 0.114, 0.014);
     headGroup.add(topCrown);
 
-    // Sculpted messy spiky hair locks sweeping up & slightly right
+    // Sculpted messy spiky hair locks starting cleanly from the front hairline
     const spikeSpecs: Array<[number, number, number, number, number, number]> = [
-      [-0.052, 0.128, 0.048, 0.42, 0.28, 0.036],
-      [-0.018, 0.144, 0.058, 0.35, 0.06, 0.040],
-      [0.022, 0.142, 0.054, 0.32, -0.18, 0.040],
-      [0.056, 0.124, 0.042, 0.38, -0.34, 0.034],
-      [-0.034, 0.138, 0.002, -0.22, 0.24, 0.038],
-      [0.010, 0.146, 0.004, -0.15, -0.08, 0.042],
-      [0.046, 0.130, -0.008, -0.24, -0.30, 0.036],
+      [-0.052, 0.125, 0.056, 0.44, 0.26, 0.034],
+      [-0.018, 0.138, 0.064, 0.38, 0.06, 0.038],
+      [0.022, 0.136, 0.060, 0.36, -0.18, 0.038],
+      [0.054, 0.122, 0.050, 0.40, -0.30, 0.032],
+      [-0.036, 0.138, 0.012, -0.18, 0.24, 0.036],
+      [0.010, 0.144, 0.014, -0.12, -0.08, 0.040],
+      [0.046, 0.130, 0.004, -0.20, -0.30, 0.034],
     ];
     for (const [hx, hy, hz, rx, rz, r] of spikeSpecs) {
-      const tuft = new THREE.Mesh(new THREE.ConeGeometry(r, r * 2.25, 7), opts.hairMat);
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(r, r * 2.15, 7), opts.hairMat);
       tuft.position.set(hx, hy, hz);
       tuft.rotation.set(rx, 0, rz);
       headGroup.add(tuft);
@@ -776,23 +773,37 @@ export function buildHumanHead(opts: HumanHeadOptions): THREE.Group {
       headGroup.add(sideburn);
     }
   } else if (opts.hairStyle === 'long_waves') {
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.119, 16, 14), opts.hairMat);
-    crown.scale.set(1.01, 0.93, 1.06);
-    crown.position.set(0, 0.036, -0.016);
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.120, 16, 14), opts.hairMat);
+    crown.scale.set(1.02, 0.92, 1.04);
+    crown.position.set(0, 0.056, -0.020);
     headGroup.add(crown);
+
+    // Full upper crown dome so top forehead stays richly covered from above & sleeping angles
+    const topCrownPad = new THREE.Mesh(new THREE.SphereGeometry(0.106, 14, 12), opts.hairMat);
+    topCrownPad.scale.set(1.02, 0.62, 1.06);
+    topCrownPad.position.set(0, 0.094, -0.008);
+    headGroup.add(topCrownPad);
+
     const backCascade = new THREE.Mesh(new THREE.CapsuleGeometry(0.098, 0.28, 8, 12), opts.hairMat);
     backCascade.scale.set(1.12, 1.0, 0.64);
-    backCascade.position.set(0, -0.118, -0.074);
+    backCascade.position.set(0, -0.118, -0.072);
     headGroup.add(backCascade);
-    for (const sx of [-0.086, 0.086]) {
-      const sideWave = new THREE.Mesh(new THREE.CapsuleGeometry(0.030, 0.22, 6, 10), opts.hairMat);
+    for (const sx of [-1, 1]) {
+      // Soft center-parted front hairline waves framing the forehead & temples (clear of eyebrows)
+      const frontSweep = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.080, 6, 10), opts.hairMat);
+      frontSweep.rotation.z = sx < 0 ? 0.68 : -0.68;
+      frontSweep.rotation.y = sx < 0 ? -0.32 : 0.32;
+      frontSweep.position.set(sx * 0.044, 0.098, 0.060);
+      headGroup.add(frontSweep);
+
+      const sideWave = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.22, 6, 10), opts.hairMat);
       sideWave.rotation.z = sx < 0 ? 0.12 : -0.12;
-      sideWave.position.set(sx, -0.085, 0.014);
+      sideWave.position.set(sx * 0.088, -0.082, 0.016);
       headGroup.add(sideWave);
 
-      const frontLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.16, 5, 8), opts.hairMat);
-      frontLock.rotation.z = sx < 0 ? 0.16 : -0.16;
-      frontLock.position.set(sx * 0.86, -0.048, 0.056);
+      const frontLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.17, 5, 8), opts.hairMat);
+      frontLock.rotation.z = sx < 0 ? 0.14 : -0.14;
+      frontLock.position.set(sx * 0.082, -0.038, 0.058);
       headGroup.add(frontLock);
     }
   } else if (opts.hairStyle === 'bun_side_sweeps') {

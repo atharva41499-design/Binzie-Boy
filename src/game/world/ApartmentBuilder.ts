@@ -2,7 +2,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ApartmentTextures } from './textures';
 import { buildGroundFloor } from './ground/GroundFloorBuilder';
-import { buildGoldfishActor, buildSculptedPigeon, buildSheruPomeranian } from '../entities/AnimalBuilders';
+import {
+  buildGoldfishActor,
+  buildPerchedCrow,
+  buildSculptedPigeon,
+  buildSheruPomeranian,
+  type CourtyardSquirrelResult,
+  type PerchedCrowResult,
+} from '../entities/AnimalBuilders';
 
 export interface BoxCollider {
   minX: number;
@@ -185,6 +192,9 @@ export interface BuiltApartment {
   minuPos: THREE.Vector3;
   lulzaPos: THREE.Vector3;
   sheruGroup: THREE.Group;
+  rooftopCrows: Array<PerchedCrowResult & { basePos: THREE.Vector3; phase: number }>;
+  guardDogStakePos: THREE.Vector3;
+  squirrel: CourtyardSquirrelResult & { basePos: THREE.Vector3 };
   deliveryBagGroup: THREE.Group;
   terraceLaundryGroup: THREE.Group;
   carHazardLights: THREE.Mesh[];
@@ -2273,6 +2283,22 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   });
   addBox(-6.32, 3.31, 3.15, 0.24, 0.12, 0.24, goldMat);
 
+  // Indian House Crows perched on Rooftop Parapets & Overhead Water Tank
+  const rooftopCrows: Array<PerchedCrowResult & { basePos: THREE.Vector3; phase: number }> = [];
+  const crowSpecs: Array<[number, number, number, number]> = [
+    [-4.02, 4.69, -1.12, -Math.PI * 0.75],
+    [-3.22, 3.69, 1.85, -Math.PI * 0.52],
+    [-8.56, 3.69, -2.55, Math.PI * 0.42],
+  ];
+  crowSpecs.forEach(([cx, cy, cz, ry], idx) => {
+    const crow = buildPerchedCrow();
+    const basePos = new THREE.Vector3(cx, cy, cz);
+    crow.group.position.copy(basePos);
+    crow.group.rotation.y = ry;
+    group.add(crow.group);
+    rooftopCrows.push({ ...crow, basePos, phase: idx * 2.1 });
+  });
+
   // Local Female Gangster "Minu" in Society Street Gali near Raju Chai Tapri
   const minuPos = new THREE.Vector3(-17.35, -11.5, -2.55);
   addBox(-17.35, -11.28, -3.25, 0.64, 0.44, 0.56, walnutMat, {
@@ -2733,7 +2759,8 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     { perch: [-12.94, 1.13, -6.5], home: [-19.5, 5.0, -9.5], rotY: Math.PI / 2, location: 'neighbor_balcony' },
     { perch: [-5.8, 3.25, -1.2], home: [-12.0, 7.5, -6.5], rotY: 0.4, location: 'rooftop' },
     { perch: [-4.35, 4.69, -1.45], home: [-9.0, 8.2, -6.0], rotY: -0.6, location: 'rooftop' },
-    { perch: [-13.4, -11.5, 1.55], home: [-22.0, -5.5, 6.0], rotY: 0.9, location: 'courtyard' },
+    { perch: [-6.85, 3.69, 3.05], home: [-12.5, 7.8, 6.2], rotY: 2.4, location: 'rooftop' },
+    { perch: [-11.2, -11.5, 1.85], home: [-22.0, -5.5, 6.0], rotY: 0.9, location: 'courtyard' },
     { perch: [-12.2, -11.5, -1.4], home: [-20.0, -5.0, -6.5], rotY: -0.5, location: 'courtyard' },
   ];
   const pBodyMat = new THREE.MeshStandardMaterial({ map: tex.pigeonPlumage, color: 0x9fa9b6, roughness: 0.68 });
@@ -3720,6 +3747,9 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     minuPos,
     lulzaPos,
     sheruGroup,
+    rooftopCrows,
+    guardDogStakePos: groundFloor.guardDogStakePos,
+    squirrel: groundFloor.squirrel,
     deliveryBagGroup,
     terraceLaundryGroup,
     carHazardLights,

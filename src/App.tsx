@@ -68,6 +68,8 @@ const INITIAL_HUD: HudSnapshot = {
     switchesFlipped: 0,
     carAlarmsTriggered: 0,
     deliveriesHeisted: 0,
+    dogsPissedOff: 0,
+    catFightsWon: 0,
     maxCombo: 0,
     chaosScore: 0,
     elapsedSeconds: 0,

@@ -76,6 +76,8 @@ export interface CrimeStats {
   switchesFlipped: number;
   carAlarmsTriggered: number;
   deliveriesHeisted: number;
+  dogsPissedOff: number;
+  catFightsWon: number;
   maxCombo: number;
   chaosScore: number;
   elapsedSeconds: number;
@@ -97,7 +99,19 @@ export interface HeistProgress {
 
 export interface SpeechBubble {
   id: string;
-  speaker: 'Atharva' | 'Shruti' | 'Neighbor 402' | 'Neighbor 401' | 'Watchman' | 'Minu' | 'Lulza' | 'Brownie';
+  speaker:
+    | 'Atharva'
+    | 'Shruti'
+    | 'Neighbor 402'
+    | 'Neighbor 401'
+    | 'Watchman'
+    | 'Minu'
+    | 'Lulza'
+    | 'Kaalu'
+    | 'Shera'
+    | 'Bhura'
+    | 'Misty'
+    | 'Brownie';
   text: string;
   ttl: number;
 }

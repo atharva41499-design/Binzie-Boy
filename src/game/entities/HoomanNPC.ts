@@ -192,7 +192,6 @@ export class HoomanNPC {
       goldMat,
       hairStyle: isAtharva ? 'messy_fade_spiky' : 'long_waves',
       beard: isAtharva ? 'full_groomed' : undefined,
-      bindiColor: isAtharva ? undefined : 0x9e1c2b,
       browScale: isAtharva ? 1.35 : 1.04,
       lipColor: isAtharva ? 0x945950 : 0xa84d56,
       earrings: !isAtharva,
@@ -255,6 +254,15 @@ export class HoomanNPC {
       this.root.rotation.y = bedYaw;
       this.bodyGroup.position.y = 0.62;
       this.bodyGroup.rotation.x = -Math.PI / 2;
+      this.headGroup.rotation.set(0, 0, 0);
+      this.legL.rotation.x = 0;
+      this.legR.rotation.x = 0;
+      this.kneeL.rotation.x = 0.06;
+      this.kneeR.rotation.x = 0.06;
+      this.armL.rotation.x = -0.18;
+      this.armR.rotation.x = -0.18;
+      this.elbowL.rotation.x = -0.22;
+      this.elbowR.rotation.x = -0.22;
     } else {
       // Walk naturally through doorways into Bedroom 1 before climbing onto the mattress
       const inBedroom = this.root.position.x < 1.45 && this.root.position.z < -6.9 && this.root.position.z > -11.0;

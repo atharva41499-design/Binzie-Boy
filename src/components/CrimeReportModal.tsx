@@ -39,6 +39,9 @@ export const CrimeReportModal: React.FC<CrimeReportModalProps> = ({
               src={`${import.meta.env.BASE_URL}assets/aistudio/PXL_20261107_162933945_7855e5a2.jpg`}
               alt="Brownie triumphant"
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
               className="h-16 w-16 rounded-xl border border-amber-400/40 object-cover"
             />
             <div>
@@ -69,6 +72,8 @@ export const CrimeReportModal: React.FC<CrimeReportModalProps> = ({
             ['TP Shredded', stats.tpShredded],
             ['Lasers Caught', stats.lasersCaught],
             ['Biscuits Kneaded', stats.biscuitsMade],
+            ['Guard Dog Teased', stats.dogsPissedOff],
+            ['Local Cat Fights Won', stats.catFightsWon],
             ['Max Chaos Combo', `x${Math.max(1, stats.maxCombo)}`],
             ['Bucket / Box Sits', stats.bucketSits],
             ['Times Spotted', stats.timesSpotted],

@@ -283,7 +283,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               >
                 <span
                   className={`font-semibold ${
-                    b.speaker === 'Neighbor 402'
+                    b.speaker === 'Neighbor 402' || b.speaker === 'Kaalu'
                       ? 'text-rose-300'
                       : b.speaker === 'Neighbor 401'
                         ? 'text-teal-300'
@@ -293,7 +293,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                             ? 'text-pink-300'
                             : b.speaker === 'Lulza'
                               ? 'text-fuchsia-300'
-                              : 'text-amber-300'
+                              : b.speaker === 'Shera' || b.speaker === 'Bhura' || b.speaker === 'Misty'
+                                ? 'text-orange-300'
+                                : 'text-amber-300'
                   }`}
                 >
                   {b.speaker}:{' '}
