@@ -1223,6 +1223,63 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
       group.add(bead);
     }
   }
+  // Hanging green vine strands flanking mirror
+  for (const gz of [-0.68, -0.02]) {
+    for (let v = 0; v < 5; v++) {
+      const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.036, 5), vineLeafMat);
+      leaf.position.set(-3.06, 1.62 - v * 0.12, gz + (v % 2 === 0 ? 0.025 : -0.025));
+      leaf.rotation.y = Math.PI / 2;
+      group.add(leaf);
+    }
+  }
+  // Compact white/blue Mixer-Grinder & Brass Okhli Mortar-Pestle on Walnut Cabinet
+  const mixerBase = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.075, 0.12, 12), ceramicWhiteMat);
+  mixerBase.position.set(-2.90, 1.10, -0.35);
+  group.add(mixerBase);
+  const mixerJar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.056, 0.052, 0.11, 12),
+    new THREE.MeshStandardMaterial({ color: 0xbfe3f7, transparent: true, opacity: 0.7, roughness: 0.15 }),
+  );
+  mixerJar.position.set(-2.90, 1.21, -0.35);
+  group.add(mixerJar);
+  const mixerCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.058, 0.058, 0.02, 12),
+    new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.4 }),
+  );
+  mixerCap.position.set(-2.90, 1.27, -0.35);
+  group.add(mixerCap);
+  const okhliCup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.032, 0.068, 12), goldMat);
+  okhliCup.position.set(-2.76, 1.074, 0.06);
+  group.add(okhliCup);
+  const okhliPestle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.11, 8), goldMat);
+  okhliPestle.position.set(-2.75, 1.11, 0.06);
+  okhliPestle.rotation.z = 0.38;
+  group.add(okhliPestle);
+  // Low Walnut Slipper Rack beside Front Door with 2 pairs of colorful chappals
+  addBox(-2.96, 0.14, 0.62, 0.28, 0.28, 0.62, walnutMat, { collide: true, platformLabel: 'Slipper Rack' });
+  const chappalSoleMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.85 });
+  for (const [sx, sz, col] of [
+    [-2.96, 0.45, 0x0d9488],
+    [-2.96, 0.54, 0x0d9488],
+    [-2.96, 0.70, 0xe11d48],
+    [-2.96, 0.79, 0xe11d48],
+  ] as Array<[number, number, number]>) {
+    const chappalGrp = new THREE.Group();
+    const sole = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.11, 4, 8), chappalSoleMat);
+    sole.rotation.z = Math.PI / 2;
+    sole.scale.set(0.32, 1.0, 1.05);
+    chappalGrp.add(sole);
+    const strap = new THREE.Mesh(
+      new THREE.TorusGeometry(0.030, 0.008, 6, 10, Math.PI),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.72 }),
+    );
+    strap.rotation.y = Math.PI / 2;
+    strap.position.set(0.015, 0.006, 0);
+    chappalGrp.add(strap);
+    chappalGrp.position.set(sx, 0.291, sz);
+    chappalGrp.rotation.y = 0.12;
+    group.add(chappalGrp);
+  }
   // Knockable Brass Candle Cup & Painted Clay Diya on Walnut Cabinet!
   const brassCup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.08, 12), goldMat);
   brassCup.castShadow = true;
@@ -1290,13 +1347,48 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   laserDotMesh.visible = false;
   group.add(laserDotMesh);
 
-  // Teal Wall Accent Sconce high above TV
+  // Teal Wall Accent Sconce + Sleek Split AC + Floral Sunburst Wall Clock
   const sconce = new THREE.Mesh(
     new THREE.CylinderGeometry(0.075, 0.05, 0.12, 12),
     new THREE.MeshStandardMaterial({ color: 0xceb38e, emissive: 0xffd08c, emissiveIntensity: 0.65 }),
   );
   sconce.position.set(0.15, 2.25, 2.68);
   group.add(sconce);
+
+  const acBody = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 0.20), ceramicWhiteMat);
+  acBody.position.set(0.15, 2.62, 2.63);
+  group.add(acBody);
+  const acVent = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.03, 0.02), blackGraniteMat);
+  acVent.position.set(0.15, 2.52, 2.53);
+  group.add(acVent);
+  const acLed = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 0.015, 0.01),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+  );
+  acLed.position.set(-0.22, 2.58, 2.525);
+  group.add(acLed);
+
+  const clockGroup = new THREE.Group();
+  clockGroup.position.set(2.18, 1.88, 2.68);
+  const clockDial = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 18), ceramicWhiteMat);
+  clockDial.rotation.x = Math.PI / 2;
+  clockGroup.add(clockDial);
+  const clockRim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.015, 8, 18), goldMat);
+  clockGroup.add(clockRim);
+  for (let r = 0; r < 12; r++) {
+    const ray = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.11, 0.012), goldMat);
+    const ang = (r / 12) * Math.PI * 2;
+    ray.position.set(Math.sin(ang) * 0.22, Math.cos(ang) * 0.22, 0);
+    ray.rotation.z = -ang;
+    clockGroup.add(ray);
+  }
+  const cHand1 = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.09, 0.01), blackGraniteMat);
+  cHand1.position.set(0, 0.035, -0.02);
+  clockGroup.add(cHand1);
+  const cHand2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.01, 0.01), blackGraniteMat);
+  cHand2.position.set(-0.025, 0, -0.02);
+  clockGroup.add(cHand2);
+  group.add(clockGroup);
 
   // Knockable ceramic trinket on TV stand
   const tvVase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 0.13, 12), ceramicWhiteMat);
@@ -1960,9 +2052,12 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   elevatorCab.add(cabRail);
   group.add(elevatorCab);
 
-  // Cozy Corridor Bench & Plants on West Corridor Wall (clear of widened breezeway z: -1.9..1.7)
+  // Cozy Corridor Bench, Potted Palm & Floor 4 Brass Directory Plaque
   addBox(-8.2, 0.22, 2.75, 0.56, 0.44, 1.25, walnutMat, { collide: true, platformLabel: 'Corridor Bench' });
   addPlant(-8.05, 0, 3.85, 1.25);
+  addPlant(-7.95, 0, -2.18, 1.05);
+  addBox(-3.28, 1.56, 0.58, 0.03, 0.34, 0.52, walnutMat);
+  addBox(-3.295, 1.56, 0.58, 0.015, 0.24, 0.42, goldMat);
 
   // Shiny Brass Bottle Cap on Corridor Floor (Carryable Treasure / Hockey-Puck Toy!)
   const bottleCapToy = new THREE.Mesh(
@@ -2018,6 +2113,18 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     lookYaw: -Math.PI / 2,
     mode: 'loaf',
   });
+  // Terrace Flowerpots & Patio Chai Stool with Cups
+  addPlant(-12.02, 0, -0.75, 0.88, true);
+  addPlant(-12.02, 0, 2.55, 0.92, false);
+  const patioStool = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.36, 12), walnutMat);
+  patioStool.position.set(-10.1, 0.18, 1.55);
+  patioStool.castShadow = true;
+  group.add(patioStool);
+  for (const cx of [-10.16, -10.03]) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.022, 0.055, 10), ceramicWhiteMat);
+    cup.position.set(cx, 0.388, 1.55);
+    group.add(cup);
+  }
 
   // Brass Rooftop Telescope looking over the Neon City Boulevard
   const scopeStand = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.95, 10), blackGraniteMat);
@@ -2190,6 +2297,7 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     platforms,
     props,
     interactiveZones,
+    ceilingFans,
     addWall,
     addBox,
     addFloorZone,
@@ -2775,6 +2883,13 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   const handiKnob = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), terracottaMat);
   handiKnob.position.set(0.38, 1.09, -3.62);
   group.add(handiKnob);
+  // Stacked Steel Indian Tiffin Dabba on Counter
+  const tiffinStack = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.16, 12), chromeMat);
+  tiffinStack.position.set(0.56, 0.96, -3.86);
+  group.add(tiffinStack);
+  const tiffinHandle = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.006, 6, 12, Math.PI), chromeMat);
+  tiffinHandle.position.set(0.56, 1.04, -3.86);
+  group.add(tiffinHandle);
 
   // Knockable spice jars on kitchen counter!
   for (let s = 0; s < 2; s++) {
@@ -2798,11 +2913,12 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   addBox(1.06, 1.48, -4.955, 0.09, 0.09, 0.01, new THREE.MeshStandardMaterial({ color: 0xf6df6b, roughness: 0.8 }));
   addBox(1.2, 1.46, -4.955, 0.09, 0.09, 0.01, new THREE.MeshStandardMaterial({ color: 0xe9e1c4, roughness: 0.8 }));
 
-  // Dining Nook (Zero Trash!): Wooden side table, Terracotta Matka on stand, Brick Art, Brownie's Litter Box
+  // Dining Nook (Zero Trash!): Wooden side table, Chopping Board, Terracotta Matka on stand, Brick Art, Brownie's Litter Box
   addBox(4.05, 0.21, -5.28, 1.08, 0.42, 0.6, walnutMat, {
     collide: true,
     platformLabel: 'Nook Side Table',
   });
+  addBox(4.32, 0.43, -5.26, 0.26, 0.018, 0.18, new THREE.MeshStandardMaterial({ color: 0xc99c68, roughness: 0.72 }));
   addBox(4.05, 1.72, -5.7, 0.62, 0.46, 0.04, new THREE.MeshStandardMaterial({ map: tex.brickArt, roughness: 0.88 }));
   const ceramicBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.06, 0.075, 14), ceramicWhiteMat);
   addPhysicsProp('nook_bowl', 'Ceramic Bowl', ceramicBowl, 3.85, 0.46, -5.22, 0.085, 1.8);
@@ -2979,6 +3095,18 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   addBox(2.36, 0.8, -11.95, 0.1, 0.1, 0.06, blackGraniteMat);
   addBox(2.48, 0.76, -11.3, 0.28, 0.012, 0.44, blackGraniteMat);
   addBox(2.5, 0.762, -10.95, 0.09, 0.018, 0.06, blackGraniteMat); // wireless mouse
+  // Open Spiral Notebook + Pen + Metallic Headphone Stand on Study Desk
+  addBox(2.64, 0.758, -11.30, 0.16, 0.012, 0.22, ceramicWhiteMat);
+  addBox(2.64, 0.765, -11.30, 0.012, 0.008, 0.21, blackGraniteMat);
+  const hpStandBase = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.014, 12), chromeMat);
+  hpStandBase.position.set(3.46, 0.757, -11.68);
+  group.add(hpStandBase);
+  const hpStandPole = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.24, 8), chromeMat);
+  hpStandPole.position.set(3.46, 0.87, -11.68);
+  group.add(hpStandPole);
+  const hpHeadband = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.012, 8, 14, Math.PI), blackGraniteMat);
+  hpHeadband.position.set(3.46, 0.99, -11.68);
+  group.add(hpHeadband);
 
   // Knockable Study Mug on Desk
   const deskMug = new THREE.Mesh(

@@ -600,6 +600,224 @@ export function buildParkedVehicles(params: {
     y: groundY + 0.76,
   });
 
+  // ==========================================================
+  // 3. BLACK & YELLOW MUMBAI AUTO-RICKSHAW AT (-19.95, -11.5, -1.0)
+  // ==========================================================
+  const rickRoot = new THREE.Group();
+  rickRoot.position.set(-19.95, groundY, -1.0);
+  group.add(rickRoot);
+
+  const rickShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 2.32), shadowDecalMat);
+  rickShadow.rotation.x = -Math.PI / 2;
+  rickShadow.position.set(0, 0.008, 0);
+  rickRoot.add(rickShadow);
+
+  const rickBlackMat = new THREE.MeshStandardMaterial({
+    color: 0x15171c,
+    roughness: 0.24,
+    metalness: 0.36,
+    envMapIntensity: 1.35,
+  });
+  const rickYellowMat = new THREE.MeshStandardMaterial({
+    color: 0xf4b41a,
+    roughness: 0.32,
+    metalness: 0.18,
+    envMapIntensity: 1.2,
+  });
+  const rickWindshieldMat = new THREE.MeshStandardMaterial({
+    color: 0xbfe2f5,
+    roughness: 0.08,
+    metalness: 0.24,
+    transparent: true,
+    opacity: 0.42,
+  });
+
+  // Merge Auto-Rickshaw black chassis parts (nose apron, floorboard, side sills, rear cab & engine cowl)
+  const rickBlackParts: THREE.BufferGeometry[] = [];
+  const rkNose = new THREE.BoxGeometry(0.56, 0.62, 0.28);
+  rkNose.rotateX(-0.18);
+  rkNose.translate(0, 0.56, -0.78);
+  rickBlackParts.push(rkNose);
+
+  const rkFloor = new THREE.BoxGeometry(0.96, 0.08, 1.44);
+  rkFloor.translate(0, 0.24, -0.02);
+  rickBlackParts.push(rkFloor);
+
+  for (const side of [-1, 1]) {
+    const sill = new THREE.BoxGeometry(0.08, 0.36, 0.88);
+    sill.translate(side * 0.46, 0.46, 0.42);
+    rickBlackParts.push(sill);
+
+    const mudRear = new THREE.CylinderGeometry(0.24, 0.24, 0.16, 12, 1, false, 0, Math.PI);
+    mudRear.rotateZ(Math.PI / 2);
+    mudRear.rotateY(Math.PI / 2);
+    mudRear.translate(side * 0.47, 0.23, 0.68);
+    rickBlackParts.push(mudRear);
+  }
+  const rkBackPanel = new THREE.BoxGeometry(0.98, 0.56, 0.18);
+  rkBackPanel.translate(0, 0.54, 0.88);
+  rickBlackParts.push(rkBackPanel);
+
+  const rkEngine = new THREE.BoxGeometry(0.68, 0.34, 0.24);
+  rkEngine.translate(0, 0.34, 0.96);
+  rickBlackParts.push(rkEngine);
+
+  const rkDash = new THREE.BoxGeometry(0.52, 0.14, 0.16);
+  rkDash.translate(0, 0.82, -0.66);
+  rickBlackParts.push(rkDash);
+
+  const rkBlackMesh = new THREE.Mesh(mergeNormalized(rickBlackParts), rickBlackMat);
+  rkBlackMesh.castShadow = true;
+  rkBlackMesh.receiveShadow = true;
+  rickRoot.add(rkBlackMesh);
+
+  // Merge Auto-Rickshaw bright yellow roof canopy, rear hood curtain, front mudguard & yellow bumper
+  const rickYellowParts: THREE.BufferGeometry[] = [];
+  const rkRoof = new THREE.BoxGeometry(0.98, 0.08, 1.54);
+  rkRoof.translate(0, 1.46, 0.12);
+  rickYellowParts.push(rkRoof);
+
+  const rkRoofCrown = new THREE.CylinderGeometry(0.46, 0.49, 1.48, 10, 1, false, 0, Math.PI);
+  rkRoofCrown.rotateZ(Math.PI / 2);
+  rkRoofCrown.rotateY(Math.PI / 2);
+  rkRoofCrown.scale(1, 0.22, 1);
+  rkRoofCrown.translate(0, 1.48, 0.12);
+  rickYellowParts.push(rkRoofCrown);
+
+  const rkHoodBack = new THREE.BoxGeometry(0.96, 0.66, 0.08);
+  rkHoodBack.rotateX(0.10);
+  rkHoodBack.translate(0, 1.12, 0.88);
+  rickYellowParts.push(rkHoodBack);
+
+  for (const side of [-1, 1]) {
+    const qtr = new THREE.BoxGeometry(0.06, 0.64, 0.44);
+    qtr.translate(side * 0.47, 1.12, 0.68);
+    rickYellowParts.push(qtr);
+  }
+
+  const rkFrontMud = new THREE.CylinderGeometry(0.24, 0.24, 0.18, 12, 1, false, 0, Math.PI);
+  rkFrontMud.rotateZ(Math.PI / 2);
+  rkFrontMud.rotateY(Math.PI / 2);
+  rkFrontMud.translate(0, 0.23, -0.82);
+  rickYellowParts.push(rkFrontMud);
+
+  const rkFrontBumper = new THREE.BoxGeometry(0.58, 0.07, 0.08);
+  rkFrontBumper.translate(0, 0.28, -0.94);
+  rickYellowParts.push(rkFrontBumper);
+
+  const rkYellowMesh = new THREE.Mesh(mergeNormalized(rickYellowParts), rickYellowMat);
+  rkYellowMesh.castShadow = true;
+  rkYellowMesh.receiveShadow = true;
+  rickRoot.add(rkYellowMesh);
+
+  // Merge Auto-Rickshaw frame tubes, windshield frame, handlebar & passenger grab rails
+  const rickChromeParts: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    const aPost = new THREE.CylinderGeometry(0.018, 0.018, 0.64, 8);
+    aPost.rotateX(-0.22);
+    aPost.translate(side * 0.30, 1.14, -0.60);
+    rickChromeParts.push(aPost);
+
+    const mPost = new THREE.CylinderGeometry(0.018, 0.018, 0.82, 8);
+    mPost.translate(side * 0.45, 1.04, 0.04);
+    rickChromeParts.push(mPost);
+
+    const rim = new THREE.CylinderGeometry(0.11, 0.11, 0.13, 12);
+    rim.rotateZ(Math.PI / 2);
+    rim.translate(side * 0.47, 0.21, 0.68);
+    rickChromeParts.push(rim);
+  }
+  const fRim = new THREE.CylinderGeometry(0.11, 0.11, 0.13, 12);
+  fRim.rotateZ(Math.PI / 2);
+  fRim.translate(0, 0.21, -0.82);
+  rickChromeParts.push(fRim);
+
+  const rkHandle = new THREE.CylinderGeometry(0.016, 0.016, 0.48, 8);
+  rkHandle.rotateZ(Math.PI / 2);
+  rkHandle.translate(0, 0.90, -0.56);
+  rickChromeParts.push(rkHandle);
+
+  const rkHeadRing = new THREE.TorusGeometry(0.068, 0.01, 6, 14);
+  rkHeadRing.translate(0, 0.56, -0.92);
+  rickChromeParts.push(rkHeadRing);
+
+  rickRoot.add(new THREE.Mesh(mergeNormalized(rickChromeParts), chromeMat));
+
+  // Merge Auto-Rickshaw 3 rubber tyres + driver saddle + plush rear passenger bench + grips
+  const rickDarkParts: THREE.BufferGeometry[] = [];
+  for (const [wx, wz] of [
+    [0, -0.82],
+    [-0.47, 0.68],
+    [0.47, 0.68],
+  ] as Array<[number, number]>) {
+    const wt = new THREE.CylinderGeometry(0.21, 0.21, 0.12, 16);
+    wt.rotateZ(Math.PI / 2);
+    wt.translate(wx, 0.21, wz);
+    rickDarkParts.push(wt);
+  }
+  const rkDriverSeat = new THREE.BoxGeometry(0.32, 0.10, 0.28);
+  rkDriverSeat.translate(0, 0.58, -0.24);
+  rickDarkParts.push(rkDriverSeat);
+  const rkPassSeat = new THREE.BoxGeometry(0.84, 0.14, 0.46);
+  rkPassSeat.translate(0, 0.58, 0.48);
+  rickDarkParts.push(rkPassSeat);
+  const rkPassBack = new THREE.BoxGeometry(0.84, 0.34, 0.12);
+  rkPassBack.translate(0, 0.78, 0.72);
+  rickDarkParts.push(rkPassBack);
+  rickRoot.add(new THREE.Mesh(mergeNormalized(rickDarkParts), tyreMat));
+
+  // Angled Windshield + Headlamp + Twin Taillights + Digital Fare Meter + Plate
+  const rkGlass = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.025), rickWindshieldMat);
+  rkGlass.position.set(0, 1.14, -0.60);
+  rkGlass.rotation.x = -0.22;
+  rickRoot.add(rkGlass);
+
+  const rkHead = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.04, 14), headlightMat);
+  rkHead.rotation.x = Math.PI / 2;
+  rkHead.position.set(0, 0.56, -0.90);
+  rickRoot.add(rkHead);
+
+  for (const tx of [-0.34, 0.34]) {
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.04), taillightMat);
+    tail.position.set(tx, 0.50, 0.98);
+    rickRoot.add(tail);
+  }
+  const fareMeter = new THREE.Mesh(
+    new THREE.BoxGeometry(0.09, 0.08, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x16181c, emissive: 0x22c55e, emissiveIntensity: 0.45 }),
+  );
+  fareMeter.position.set(0.24, 0.92, -0.58);
+  rickRoot.add(fareMeter);
+
+  const rickPlate = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.24, 0.08),
+    new THREE.MeshStandardMaterial({ map: tex.mhPlateSedan, roughness: 0.4 }),
+  );
+  rickPlate.position.set(0, 0.38, 1.085);
+  rickRoot.add(rickPlate);
+
+  colliders.push({ minX: -20.47, maxX: -19.43, minZ: -2.02, maxZ: 0.06, minY: groundY, maxY: groundY + 1.54 });
+  platforms.push({
+    id: 'auto_rickshaw_seat',
+    label: 'Auto-Rickshaw Passenger Seat',
+    minX: -20.38,
+    maxX: -19.52,
+    minZ: -0.78,
+    maxZ: -0.26,
+    y: groundY + 0.65,
+    isCozy: true,
+  });
+  platforms.push({
+    id: 'auto_rickshaw_roof',
+    label: 'Auto-Rickshaw Canopy Roof',
+    minX: -20.44,
+    maxX: -19.46,
+    minZ: -1.68,
+    maxZ: -0.10,
+    y: groundY + 1.50,
+    isHighPerch: true,
+  });
+
   return { carHazardLights };
 }
 

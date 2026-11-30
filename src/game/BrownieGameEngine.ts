@@ -38,6 +38,13 @@ interface FeatherParticle {
   ttl: number;
 }
 
+interface BloodDropParticle {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  ttl: number;
+  floorY: number;
+}
+
 const BUCKET_CHALLENGE_DEFS: Array<{ id: string; label: string }> = [
   { id: 'back_jump', label: 'Back-Jump Atharva, Shruti, 401, 402 or Watchman' },
   { id: 'pigeon_hunt', label: 'Hunt & Catch Gallery/Terrace/Rooftop Pigeons' },
@@ -113,6 +120,29 @@ export class BrownieGameEngine {
     roughness: 0.85,
     side: THREE.DoubleSide,
   });
+  private readonly bloodDrops: BloodDropParticle[] = [];
+  private readonly bloodDropGeo = new THREE.SphereGeometry(0.021, 6, 5);
+  private readonly bloodDropMat = new THREE.MeshStandardMaterial({
+    color: 0xa30b12,
+    roughness: 0.25,
+    metalness: 0.08,
+  });
+  private readonly bloodSplatterTex: THREE.CanvasTexture;
+  private readonly bloodDecalGeo = new THREE.PlaneGeometry(0.28, 0.28);
+  private readonly bloodDecalMat: THREE.MeshBasicMaterial;
+  private readonly bloodDecals: THREE.Mesh[] = [];
+  private bloodDecalCursor = 0;
+  private readonly bloodPawDecals: THREE.Mesh[] = [];
+  private readonly bloodPawMat = new THREE.MeshBasicMaterial({
+    color: 0x8a0d14,
+    transparent: true,
+    opacity: 0.64,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  private bloodPawDecalCursor = 0;
+  private lastBloodPawPos = new THREE.Vector3(999, 999, 999);
   private readonly jumpRing: THREE.Mesh;
   private readonly rainLines: THREE.LineSegments;
   private readonly rainPositions: Float32Array;
@@ -171,6 +201,20 @@ export class BrownieGameEngine {
   private activeCurtainId: string | null = null;
   private goblinTarget: HoomanNPC | NeighborNPC | WatchmanNPC | null = null;
   private goblinTimer = 0;
+  private goblinPhase: 'leap_in' | 'clinging' | 'vault_out' = 'clinging';
+  private goblinPhaseT = 0;
+  private goblinStartPos = new THREE.Vector3();
+  private goblinVaultTarget = new THREE.Vector3();
+  private pounceAction = {
+    active: false,
+    pigeon: null as PigeonActor | null,
+    catchOnLand: false,
+    startPos: new THREE.Vector3(),
+    endPos: new THREE.Vector3(),
+    t: 0,
+    duration: 0.28,
+    hitTriggered: false,
+  };
   private wallStareTimer = 0;
   private isPurring = false;
   private lieDownCycleIndex = 0;
@@ -232,6 +276,7 @@ export class BrownieGameEngine {
   private frameMoveX = 0;
   private frameMoveZ = 0;
   private frameMoveSpeed = 0;
+  private qaFrameCount = 0;
 
   // Events & stats
   private doorBoltTimer = 24;
@@ -247,6 +292,9 @@ export class BrownieGameEngine {
   private thunderTimer = 18;
   private wetPawsTimer = 0;
   private wetPawShoutCooldown = 0;
+  private bloodyPawsTimer = 0;
+  private bloodyPawShoutCooldown = 0;
+  private bloodCarryDropTimer = 0;
   private deliveryActive = false;
   private deliveryTimer = 12;
   private deliveryDespawnTimer = 0;
@@ -466,6 +514,61 @@ export class BrownieGameEngine {
       this.feathers.push({ mesh: m, vel: new THREE.Vector3(), ttl: 0 });
     }
 
+    // Procedural radial crimson blood splatter texture + pooled droplets & decals
+    const splatCanvas = document.createElement('canvas');
+    splatCanvas.width = 64;
+    splatCanvas.height = 64;
+    const sctx = splatCanvas.getContext('2d')!;
+    const sGrad = sctx.createRadialGradient(32, 32, 3, 32, 32, 26);
+    sGrad.addColorStop(0, 'rgba(135, 8, 16, 0.96)');
+    sGrad.addColorStop(0.55, 'rgba(110, 8, 14, 0.78)');
+    sGrad.addColorStop(1, 'rgba(90, 6, 12, 0)');
+    sctx.fillStyle = sGrad;
+    sctx.beginPath();
+    sctx.arc(32, 32, 26, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.fillStyle = 'rgba(138, 10, 18, 0.85)';
+    for (let k = 0; k < 10; k++) {
+      const ang = (k / 10) * Math.PI * 2 + 0.35;
+      const dist = 14 + (k % 3) * 5;
+      sctx.beginPath();
+      sctx.arc(32 + Math.cos(ang) * dist, 32 + Math.sin(ang) * dist, 2.2 + (k % 2) * 1.4, 0, Math.PI * 2);
+      sctx.fill();
+    }
+    this.bloodSplatterTex = new THREE.CanvasTexture(splatCanvas);
+    this.bloodSplatterTex.colorSpace = THREE.SRGBColorSpace;
+    this.bloodDecalMat = new THREE.MeshBasicMaterial({
+      map: this.bloodSplatterTex,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+
+    for (let i = 0; i < 22; i++) {
+      const bm = new THREE.Mesh(this.bloodDropGeo, this.bloodDropMat);
+      bm.visible = false;
+      this.scene.add(bm);
+      this.bloodDrops.push({ mesh: bm, vel: new THREE.Vector3(), ttl: 0, floorY: 0 });
+    }
+
+    for (let i = 0; i < 18; i++) {
+      const bd = new THREE.Mesh(this.bloodDecalGeo, this.bloodDecalMat);
+      bd.rotation.x = -Math.PI / 2;
+      bd.visible = false;
+      this.scene.add(bd);
+      this.bloodDecals.push(bd);
+    }
+
+    for (let i = 0; i < 20; i++) {
+      const bp = new THREE.Mesh(this.pawGeo, this.bloodPawMat);
+      bp.rotation.x = -Math.PI / 2;
+      bp.visible = false;
+      this.scene.add(bp);
+      this.bloodPawDecals.push(bp);
+    }
+
     // Pooled wet pawprint decals (zero GC / zero memory leak)
     for (let i = 0; i < 24; i++) {
       const decal = new THREE.Mesh(this.pawGeo, this.pawMat);
@@ -505,6 +608,15 @@ export class BrownieGameEngine {
     if (this.perfMonitor.enabled && typeof window !== 'undefined') {
       (window as unknown as Record<string, unknown>).__BINZIE_QA__ = {
         teleport: (x: number, y: number, z: number, camYaw?: number, camPitch?: number, camDist?: number) => {
+          this.goblinTarget = null;
+          this.pounceAction.active = false;
+          this.pounceAction.pigeon = null;
+          this.sitTargetPos = null;
+          this.sittingSpotId = null;
+          this.jumpArcActive = false;
+          this.activeCurtainId = null;
+          this.actionOverride = null;
+          this.actionOverrideTimer = 0;
           this.catPos.set(x, y, z);
           this.lastSafeCatPos.set(x, y, z);
           this.catVel.set(0, 0, 0);
@@ -513,8 +625,33 @@ export class BrownieGameEngine {
           if (typeof camYaw === 'number') this.cameraController.yaw = camYaw;
           if (typeof camPitch === 'number') this.cameraController.pitch = camPitch;
           if (typeof camDist === 'number') this.cameraController.dist = camDist;
+          this.cameraController.update(this.camera, {
+            dt: 1.0,
+            timeSec: performance.now() * 0.001,
+            phase: this.phase,
+            photoMode: this.photoMode,
+            zoomiesActive: this.zoomiesActive,
+            actionState: this.actionState,
+            catPos: this.catPos,
+            catYaw: this.catYaw,
+            moveX: 0,
+            moveZ: 0,
+            moveSpeed: 0,
+            walls: this.apartment.wallMeshes,
+          });
           this.emitHud();
         },
+        getState: () => ({
+          frameCount: this.qaFrameCount,
+          phase: this.phase,
+          catPos: [this.catPos.x, this.catPos.y, this.catPos.z],
+          actionState: this.actionState,
+          goblinPhase: this.goblinPhase,
+          hasGoblinTarget: Boolean(this.goblinTarget),
+          pounceActive: this.pounceAction.active,
+          bloodyPawsTimer: this.bloodyPawsTimer,
+          room: this.apartment.getRoomNameAt(this.catPos.x, this.catPos.z, this.catPos.y),
+        }),
         triggerAlarm: () => {
           this.carAlarmTimer = 6.0;
         },
@@ -561,6 +698,11 @@ export class BrownieGameEngine {
     this.sitTargetPos = null;
     this.sittingSpotId = null;
     this.goblinTarget = null;
+    this.goblinTimer = 0;
+    this.goblinPhase = 'clinging';
+    this.goblinPhaseT = 0;
+    this.pounceAction.active = false;
+    this.pounceAction.pigeon = null;
     this.activeCurtainId = null;
     this.doorBoltActive = false;
     this.doorBoltTimer = 20;
@@ -629,6 +771,18 @@ export class BrownieGameEngine {
       f.ttl = 0;
       f.mesh.visible = false;
     }
+    for (const b of this.bloodDrops) {
+      b.ttl = 0;
+      b.mesh.visible = false;
+    }
+    for (const bd of this.bloodDecals) bd.visible = false;
+    for (const bp of this.bloodPawDecals) bp.visible = false;
+    this.bloodDecalCursor = 0;
+    this.bloodPawDecalCursor = 0;
+    this.lastBloodPawPos.set(999, 999, 999);
+    this.bloodyPawsTimer = 0;
+    this.bloodyPawShoutCooldown = 0;
+    this.bloodCarryDropTimer = 0;
     this.actionOverride = null;
     this.actionOverrideTimer = 0;
     this.neighborDoorAngle = 0;
@@ -1172,6 +1326,7 @@ export class BrownieGameEngine {
       walls: this.apartment.wallMeshes,
     });
     this.renderer.render(this.scene, this.camera);
+    this.qaFrameCount += 1;
     this.perfMonitor.recordFrame(dt, this.renderer, this.apartment.getActivePointLightCount());
 
     this.hudThrottle += dt;
@@ -1429,6 +1584,44 @@ export class BrownieGameEngine {
       }
     }
 
+    // Crimson Bloody Paws & Pawprint Trail after pigeon takedown!
+    if (this.bloodyPawShoutCooldown > 0) this.bloodyPawShoutCooldown = Math.max(0, this.bloodyPawShoutCooldown - dt);
+    if (this.caughtPigeonActor) {
+      this.bloodCarryDropTimer -= dt;
+      if (this.bloodCarryDropTimer <= 0) {
+        this.bloodCarryDropTimer = 0.55;
+        this.spawnBloodBurst(this.catPos, 1, 0);
+      }
+    }
+    if (this.bloodyPawsTimer > 0) {
+      this.bloodyPawsTimer = Math.max(0, this.bloodyPawsTimer - dt);
+      if (this.grounded && this.lastBloodPawPos.distanceTo(this.catPos) > 0.36) {
+        this.lastBloodPawPos.copy(this.catPos);
+        const bp = this.bloodPawDecals[this.bloodPawDecalCursor % this.bloodPawDecals.length];
+        this.bloodPawDecalCursor += 1;
+        bp.position.set(this.catPos.x, this.catPos.y + 0.017, this.catPos.z);
+        bp.rotation.z = this.catYaw + (Math.random() - 0.5) * 0.25;
+        bp.visible = true;
+
+        const indoors =
+          Math.abs(this.catPos.y) < 0.4 &&
+          this.catPos.x >= -3.15 &&
+          this.catPos.x <= 3.15 &&
+          this.catPos.z <= 2.75;
+        if (indoors && this.bloodyPawShoutCooldown <= 0 && this.phase === 'chaos') {
+          this.bloodyPawShoutCooldown = 8.5;
+          const speaker = Math.random() > 0.5 ? 'Shruti' : 'Atharva';
+          this.drainHoomanEnergy(
+            14,
+            speaker,
+            speaker === 'Shruti'
+              ? 'EW BINZIE!! ARE THOSE BLOODY PAWPRINTS ON THE FLOOR?!'
+              : 'WTF BINZIE!! WHY IS THERE BLOOD ON YOUR PAWS IN THE HOUSE?!',
+          );
+        }
+      }
+    }
+
     // Neighbor 402 Distraction Window countdown
     if (this.distractionTimer > 0) {
       this.distractionTimer = Math.max(0, this.distractionTimer - dt);
@@ -1594,9 +1787,27 @@ export class BrownieGameEngine {
         f.mesh.position.x += Math.sin(timeSec * 8 + i) * 0.16 * dt;
         f.mesh.rotation.x += dt * 4.5;
         f.mesh.rotation.y += dt * 6.0;
-        if (f.ttl <= 0 || f.mesh.position.y < 0.01) {
+        if (f.ttl <= 0 || f.mesh.position.y < -12.2) {
           f.ttl = 0;
           f.mesh.visible = false;
+        }
+      }
+    }
+
+    // Animate crimson blood droplets -> settle into floor splatter decals
+    for (let i = 0; i < this.bloodDrops.length; i++) {
+      const b = this.bloodDrops[i];
+      if (b.ttl > 0) {
+        b.ttl -= dt;
+        b.vel.y -= 10.5 * dt;
+        b.mesh.position.addScaledVector(b.vel, dt);
+        if (b.mesh.position.y <= b.floorY + 0.015) {
+          this.spawnBloodDecal(b.mesh.position.x, b.floorY, b.mesh.position.z, 0.65 + (i % 3) * 0.25);
+          b.ttl = 0;
+          b.mesh.visible = false;
+        } else if (b.ttl <= 0) {
+          b.ttl = 0;
+          b.mesh.visible = false;
         }
       }
     }
@@ -1627,13 +1838,15 @@ export class BrownieGameEngine {
 
         const distToCat = p.group.position.distanceTo(this.catPos);
         // Mid-air pounce / leap takedown! Catch live pigeon if mouth free, otherwise scatter!
-        if ((!this.grounded || this.jumpArcActive) && distToCat < 0.92) {
+        if ((!this.grounded || this.jumpArcActive) && !this.pounceAction.active && distToCat < 0.92) {
+          this.spawnBloodBurst(p.group.position, 12, 2);
+          this.bloodyPawsTimer = 18.0;
           if (!this.caughtPigeonActor && !this.carryingPropId) {
-            this.catchPigeon(p);
+            this.finishCatchPigeon(p);
           } else {
-            this.attackPigeon(p);
+            this.finishAttackPigeon(p);
           }
-        } else if (!isCrouching && distToCat < 0.55) {
+        } else if (!isCrouching && !this.pounceAction.active && distToCat < 0.55) {
           // Only spook automatically if sprinting uncrouched right on top of them
           p.active = false;
           p.hunted = false;
@@ -1673,28 +1886,101 @@ export class BrownieGameEngine {
       this.pushBubble('Brownie', 'ek-ek-ek-ek! *stalks pigeons*');
     }
 
-    // Handle special latched states (Shoulder Goblin / Curtain Climb / Sit Spot / Wall Stare)
-    if (this.goblinTarget) {
-      this.goblinTimer -= dt;
-      this.goblinTarget.shoulderAnchor.getWorldPosition(_v1);
-      this.catPos.copy(_v1);
-      this.catYaw = this.goblinTarget.root.rotation.y;
-      this.actionState = 'shoulder_goblin';
-      if (this.goblinTimer <= 0) {
-        const dropFloorY = this.getFloorBaseY(
-          this.goblinTarget.root.position.x,
-          this.goblinTarget.root.position.z,
-          this.goblinTarget.root.position.y,
-        );
-        const dropTarget = _v3
-          .copy(this.goblinTarget.root.position)
-          .add(_v2.set(0, 0, 0.45).applyAxisAngle(_v1.set(0, 1, 0), this.catYaw));
-        dropTarget.y = dropFloorY;
-        const safeDrop = this.resolveWallCollision(this.goblinTarget.root.position, dropTarget, 0.16, dropFloorY);
-        this.catPos.set(safeDrop.x, dropFloorY, safeDrop.z);
+    // Active parabolic pigeon pounce lunge & strike
+    if (this.pounceAction.active) {
+      this.pounceAction.t += dt / this.pounceAction.duration;
+      const u = Math.min(1, this.pounceAction.t);
+      const nextY =
+        THREE.MathUtils.lerp(this.pounceAction.startPos.y, this.pounceAction.endPos.y, u) +
+        Math.sin(u * Math.PI) * 0.34;
+      _v2.lerpVectors(this.pounceAction.startPos, this.pounceAction.endPos, u);
+      const safeStep = this.resolveWallCollision(this.catPos, _v2, 0.15, nextY);
+      this.catPos.set(safeStep.x, nextY, safeStep.z);
+      this.actionState = 'pounce_attack';
+
+      if (u >= 0.72 && !this.pounceAction.hitTriggered) {
+        this.pounceAction.hitTriggered = true;
+        const p = this.pounceAction.pigeon;
+        if (p && p.active) {
+          this.spawnFeathers(p.group.position, 14);
+          this.spawnBloodBurst(p.group.position, 14, 3);
+          this.bloodyPawsTimer = 18.0;
+          if (this.pounceAction.catchOnLand && !this.caughtPigeonActor && !this.carryingPropId) {
+            this.finishCatchPigeon(p);
+          } else {
+            this.finishAttackPigeon(p);
+          }
+        }
+      }
+
+      if (u >= 1) {
+        this.pounceAction.active = false;
+        this.pounceAction.pigeon = null;
+        this.catPos.y = this.pounceAction.endPos.y;
         this.lastSafeCatPos.copy(this.catPos);
-        this.goblinTarget = null;
-        this.actionState = 'idle';
+        this.grounded = true;
+        this.catVel.set(0, 0, 0);
+        this.actionOverride = 'pounce_attack';
+        this.actionOverrideTimer = 0.28;
+        this.audio.playSoftLanding();
+      }
+      this.syncBrownieAndWorld(dt, 2.8);
+      return;
+    }
+
+    // Handle special latched states (Shoulder Goblin leap_in / clinging / vault_out)
+    if (this.goblinTarget) {
+      if (this.goblinPhase === 'leap_in') {
+        this.goblinPhaseT += dt / 0.22;
+        const u = Math.min(1, this.goblinPhaseT);
+        this.goblinTarget.shoulderAnchor.getWorldPosition(_v1);
+        this.catPos.lerpVectors(this.goblinStartPos, _v1, u);
+        this.catPos.y += Math.sin(u * Math.PI) * 0.42;
+        this.catYaw = lerpAngle(this.catYaw, this.goblinTarget.root.rotation.y, 1 - Math.exp(-18 * dt));
+        this.actionState = 'pounce_attack';
+        if (u >= 1) {
+          this.goblinPhase = 'clinging';
+          this.goblinTarget.triggerShaken(2.4);
+          this.triggerGoblinHumanReaction(this.goblinTarget);
+        }
+      } else if (this.goblinPhase === 'clinging') {
+        this.goblinTimer -= dt;
+        this.goblinTarget.shoulderAnchor.getWorldPosition(_v1);
+        this.catPos.lerp(_v1, 1 - Math.exp(-24 * dt));
+        this.catYaw = this.goblinTarget.root.rotation.y;
+        this.actionState = 'shoulder_goblin';
+        if (this.goblinTimer <= 0) {
+          const dropFloorY = this.getFloorBaseY(
+            this.goblinTarget.root.position.x,
+            this.goblinTarget.root.position.z,
+            this.goblinTarget.root.position.y,
+          );
+          const dropTarget = _v3
+            .copy(this.goblinTarget.root.position)
+            .add(_v2.set(0, 0, 0.48).applyAxisAngle(_v1.set(0, 1, 0), this.catYaw));
+          dropTarget.y = dropFloorY;
+          const safeDrop = this.resolveWallCollision(this.goblinTarget.root.position, dropTarget, 0.16, dropFloorY);
+          this.goblinVaultTarget.set(safeDrop.x, dropFloorY, safeDrop.z);
+          this.goblinStartPos.copy(this.catPos);
+          this.goblinPhase = 'vault_out';
+          this.goblinPhaseT = 0;
+        }
+      } else {
+        this.goblinPhaseT += dt / 0.30;
+        const u = Math.min(1, this.goblinPhaseT);
+        this.catPos.lerpVectors(this.goblinStartPos, this.goblinVaultTarget, u);
+        this.catPos.y += Math.sin(u * Math.PI) * 0.38;
+        this.actionState = 'jump';
+        if (u >= 1) {
+          this.catPos.copy(this.goblinVaultTarget);
+          this.lastSafeCatPos.copy(this.catPos);
+          this.grounded = true;
+          this.catVel.set(0, 0, 0);
+          this.audio.playSoftLanding();
+          this.goblinTarget = null;
+          this.goblinPhase = 'clinging';
+          this.actionState = 'idle';
+        }
       }
       this.syncBrownieAndWorld(dt, 0);
       return;
@@ -1986,6 +2272,7 @@ export class BrownieGameEngine {
         this.actionState === 'knead' ||
         this.actionState === 'groom',
       isCatnip: this.catnipRemaining > 0,
+      bloodyPaws: Math.min(1, this.bloodyPawsTimer / 6),
       meowPulse: this.meowPulse,
       pounceCharge: this.pounceCharge,
       lookPitch: this.cameraController.pitch,
@@ -2397,15 +2684,12 @@ export class BrownieGameEngine {
       return;
     }
 
-    // 1. Stalk & Catch / Attack Nearby Pigeon!
+    // 1. Stalk & Parabolic Pounce / Catch Nearby Pigeon!
     const nearbyPigeon = this.findNearbyActivePigeon();
-    if (nearbyPigeon) {
+    if (nearbyPigeon && !this.pounceAction.active) {
       const crouching = this.keys.has('KeyC') || this.virtualInput.crouch;
-      if ((crouching || !this.grounded) && !this.carryingPropId) {
-        this.catchPigeon(nearbyPigeon);
-      } else {
-        this.attackPigeon(nearbyPigeon);
-      }
+      const catchOnLand = (crouching || !this.grounded) && !this.carryingPropId;
+      this.startPigeonPounce(nearbyPigeon, catchOnLand);
       return;
     }
 
@@ -2425,29 +2709,12 @@ export class BrownieGameEngine {
         const toCat = _v2.copy(this.catPos).sub(h.root.position).normalize();
         if (behind.dot(toCat) > 0.1 || dist < 0.95) {
           this.goblinTarget = h;
-          this.goblinTimer = 2.4;
+          this.goblinPhase = 'leap_in';
+          this.goblinPhaseT = 0;
+          this.goblinStartPos.copy(this.catPos);
+          this.goblinTimer = 2.05;
           this.stats.backJumps += 1;
-          h.triggerShaken(2.5);
           void this.audio.playSlot('zoomies_yowl');
-          if (h.id === 'Neighbor 402') {
-            this.pushBubble('Neighbor 402', 'ARRE!! THIS ORANGE DEMON IS ON MY BACK!!');
-            if (this.phase === 'chaos') {
-              this.drainHoomanEnergy(14, 'Shruti', 'Did Binzie just jump onto Neighbor Verma?!');
-            }
-            this.addNeighborAnnoyance(38);
-          } else if (h.id === 'Neighbor 401') {
-            this.pushBubble('Neighbor 401', 'AAAH!! GET THIS GINGER GREMLIN OFF MY SHOULDERS!!');
-            if (this.phase === 'chaos') {
-              this.drainHoomanEnergy(14, 'Atharva', 'Binzie ambushed Riya in 401?!');
-            }
-            this.addNeighborAnnoyance(35);
-          } else if (h.id === 'Watchman') {
-            this.audio.playWatchmanWhistle();
-            this.pushBubble('Watchman', 'ARRE BAAP RE!! ORANGE TIGER ON MY SHOULDERS!!');
-          } else {
-            this.drainHoomanEnergy(18, h.id, `${h.id === 'Atharva' ? 'OW!!' : 'AAAH!!'} BINZIE GET OFF MY BACK!!`);
-          }
-          this.registerChaos(40, 'back_jump');
           return;
         }
       }
@@ -2994,7 +3261,99 @@ export class BrownieGameEngine {
     }
   }
 
-  private catchPigeon(p: PigeonActor) {
+  private triggerGoblinHumanReaction(h: HoomanNPC | NeighborNPC | WatchmanNPC) {
+    if (h.id === 'Neighbor 402') {
+      this.pushBubble('Neighbor 402', 'ARRE!! THIS ORANGE DEMON IS ON MY BACK!!');
+      if (this.phase === 'chaos') {
+        this.drainHoomanEnergy(14, 'Shruti', 'Did Binzie just jump onto Neighbor Verma?!');
+      }
+      this.addNeighborAnnoyance(38);
+    } else if (h.id === 'Neighbor 401') {
+      this.pushBubble('Neighbor 401', 'AAAH!! GET THIS GINGER GREMLIN OFF MY SHOULDERS!!');
+      if (this.phase === 'chaos') {
+        this.drainHoomanEnergy(14, 'Atharva', 'Binzie ambushed Riya in 401?!');
+      }
+      this.addNeighborAnnoyance(35);
+    } else if (h.id === 'Watchman') {
+      this.audio.playWatchmanWhistle();
+      this.pushBubble('Watchman', 'ARRE BAAP RE!! ORANGE TIGER ON MY SHOULDERS!!');
+    } else {
+      this.drainHoomanEnergy(18, h.id, `${h.id === 'Atharva' ? 'OW!!' : 'AAAH!!'} BINZIE GET OFF MY BACK!!`);
+    }
+    this.registerChaos(40, 'back_jump');
+  }
+
+  private spawnBloodDecal(x: number, y: number, z: number, scale = 1) {
+    const bd = this.bloodDecals[this.bloodDecalCursor % this.bloodDecals.length];
+    this.bloodDecalCursor += 1;
+    bd.position.set(x, y + 0.016, z);
+    bd.rotation.z = Math.random() * Math.PI * 2;
+    bd.scale.setScalar(scale);
+    bd.visible = true;
+  }
+
+  private spawnBloodBurst(origin: THREE.Vector3, dropCount: number, decalCount: number) {
+    const floorY = this.getFloorBaseY(origin.x, origin.z, origin.y + 0.25);
+    const surf = this.getSurfaceUnder(origin.x, origin.z, origin.y + 0.16);
+    const groundY = surf ? Math.max(surf.y, floorY) : floorY;
+
+    for (let d = 0; d < decalCount; d++) {
+      this.spawnBloodDecal(
+        origin.x + (Math.random() - 0.5) * 0.34,
+        groundY,
+        origin.z + (Math.random() - 0.5) * 0.34,
+        0.85 + Math.random() * 0.65,
+      );
+    }
+
+    let spawned = 0;
+    for (let i = 0; i < this.bloodDrops.length && spawned < dropCount; i++) {
+      const b = this.bloodDrops[i];
+      if (b.ttl <= 0) {
+        b.mesh.visible = true;
+        b.mesh.position.set(origin.x, origin.y + 0.12, origin.z);
+        b.vel.set((Math.random() - 0.5) * 2.8, 1.35 + Math.random() * 1.6, (Math.random() - 0.5) * 2.8);
+        b.floorY = groundY;
+        b.ttl = 1.6;
+        spawned += 1;
+      }
+    }
+  }
+
+  private startPigeonPounce(p: PigeonActor, catchOnLand: boolean) {
+    if (!p.active || this.pounceAction.active) return;
+    const dx = p.group.position.x - this.catPos.x;
+    const dz = p.group.position.z - this.catPos.z;
+    if (Math.hypot(dx, dz) > 0.02) {
+      this.catYaw = Math.atan2(dx, dz);
+    }
+    this.sitTargetPos = null;
+    this.sittingSpotId = null;
+    this.wallStareTimer = 0;
+
+    const baseLandY = this.getFloorBaseY(p.group.position.x, p.group.position.z, this.catPos.y + 0.5);
+    const surf = this.getSurfaceUnder(p.group.position.x, p.group.position.z, p.group.position.y + 0.15);
+    const landY = surf ? Math.max(surf.y, baseLandY) : baseLandY;
+
+    this.pounceAction.startPos.copy(this.catPos);
+    const targetEnd = _v1.set(
+      p.group.position.x - Math.sin(this.catYaw) * 0.12,
+      landY,
+      p.group.position.z - Math.cos(this.catYaw) * 0.12,
+    );
+    const safeEnd = this.resolveWallCollision(this.catPos, targetEnd, 0.15, landY);
+    this.pounceAction.endPos.set(safeEnd.x, landY, safeEnd.z);
+    this.pounceAction.pigeon = p;
+    this.pounceAction.catchOnLand = catchOnLand;
+    this.pounceAction.t = 0;
+    this.pounceAction.duration = 0.28;
+    this.pounceAction.hitTriggered = false;
+    this.pounceAction.active = true;
+    this.grounded = false;
+    void this.audio.playSlot('chirp_ekekek');
+  }
+
+  private finishCatchPigeon(p: PigeonActor) {
     if (!p.active) return;
     p.active = false;
     p.hunted = true;
@@ -3002,47 +3361,28 @@ export class BrownieGameEngine {
     p.group.visible = false;
 
     this.caughtPigeonActor = p;
-    this.spawnFeathers(p.group.position, 8);
     this.stats.pigeonsCaught += 1;
     this.stats.pigeonsHunted += 1;
     this.audio.playPigeonFlutter();
     void this.audio.playSlot('chirp_ekekek');
-    this.pushBubble('Brownie', 'CAUGHT A LIVE PIGEON! Drop at Atharva/Shruti feet or gift to Minu / Lulza!');
-    this.registerChaos(55, 'pigeon_hunt');
+    this.pushBubble('Brownie', 'POUNCE CATCH!! Bloody paws & live pigeon in mouth!');
+    this.registerChaos(65, 'pigeon_hunt');
     this.emitHud();
   }
 
-  private attackPigeon(p: PigeonActor) {
+  private finishAttackPigeon(p: PigeonActor) {
     if (!p.active) return;
     p.active = false;
     p.hunted = true;
     p.timer = 14.0;
 
-    // Face pigeon & pounce lunge
-    const dx = p.group.position.x - this.catPos.x;
-    const dz = p.group.position.z - this.catPos.z;
-    if (Math.hypot(dx, dz) > 0.02) {
-      this.catYaw = Math.atan2(dx, dz);
-    }
-    const lungeTarget = this.resolveWallCollision(
-      this.catPos,
-      _v1.set(this.catPos.x + Math.sin(this.catYaw) * 0.55, this.catPos.y, this.catPos.z + Math.cos(this.catYaw) * 0.55),
-      0.15,
-    );
-    this.catPos.x = lungeTarget.x;
-    this.catPos.z = lungeTarget.z;
-    this.actionOverride = 'pounce_attack';
-    this.actionOverrideTimer = 0.45;
-
-    this.spawnFeathers(p.group.position, 12);
-
     this.stats.pigeonsHunted += 1;
     this.audio.playPaperShred();
     void this.audio.playSlot('chirp_ekekek');
-    this.pushBubble('Brownie', 'EKEKEK POUNCE!! FEATHERS EVERYWHERE!!');
-    this.registerChaos(60, 'pigeon_hunt');
+    this.pushBubble('Brownie', 'FEROCIOUS POUNCE!! FEATHERS & BLOOD EVERYWHERE!!');
+    this.registerChaos(65, 'pigeon_hunt');
     if (this.phase === 'chaos') {
-      this.drainHoomanEnergy(12, 'Shruti', 'BINZIE JUST AMBUSHED A PIGEON!!');
+      this.drainHoomanEnergy(14, 'Shruti', 'BINZIE JUST MAULED A PIGEON!! LOOK AT HIS PAWS!!');
     }
     this.emitHud();
   }
@@ -3609,6 +3949,12 @@ export class BrownieGameEngine {
     this.tpRibbonMat.dispose();
     this.featherGeo.dispose();
     this.featherMat.dispose();
+    this.bloodDropGeo.dispose();
+    this.bloodDropMat.dispose();
+    this.bloodSplatterTex.dispose();
+    this.bloodDecalGeo.dispose();
+    this.bloodDecalMat.dispose();
+    this.bloodPawMat.dispose();
     this.pawGeo.dispose();
     this.pawMat.dispose();
 

@@ -53,6 +53,7 @@ export function buildGroundFloor(params: {
   platforms: PlatformSurface[];
   props: PhysicsProp[];
   interactiveZones: InteractiveZone[];
+  ceilingFans: THREE.Group[];
   addWall: (
     x1: number,
     z1: number,
@@ -110,6 +111,7 @@ export function buildGroundFloor(params: {
     colliders,
     platforms,
     interactiveZones,
+    ceilingFans,
     addWall,
     addBox,
     addFloorZone,
@@ -404,8 +406,55 @@ export function buildGroundFloor(params: {
   whistleMesh.add(whRing);
   addPhysicsProp('g_whistle', 'Watchman Brass Whistle', whistleMesh, -4.85, -10.5, 2.65, 0.055, 1.7, false, true);
 
+  // Stainless Steel Tea Tray & Black Rotary Desk Phone on Watchman Desk
+  pushBox(chromeParts, -4.98, -10.525, 3.04, 0.22, 0.014, 0.16);
+  const deskPhone = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.15), blackGraniteMat);
+  deskPhone.position.set(-4.50, -10.51, 2.55);
+  group.add(deskPhone);
+  const phoneHandset = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.17, 8), blackGraniteMat);
+  phoneHandset.rotation.x = Math.PI / 2;
+  phoneHandset.position.set(-4.50, -10.465, 2.55);
+  group.add(phoneHandset);
+
+  // Rotating Brass & Walnut Lobby Ceiling Fan
+  const lobbyFan = new THREE.Group();
+  lobbyFan.position.set(-6.85, -8.50, 0.1);
+  const lfRod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.18, 8), chromeMat);
+  lfRod.position.y = 0.08;
+  lobbyFan.add(lfRod);
+  const lfHub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.1, 14), walnutMat);
+  lobbyFan.add(lfHub);
+  const lfRing = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.01, 6, 16), goldMat);
+  lfRing.rotation.x = Math.PI / 2;
+  lfRing.position.y = -0.04;
+  lobbyFan.add(lfRing);
+  for (let i = 0; i < 3; i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.014, 0.13), walnutMat);
+    const ang = (i * Math.PI * 2) / 3;
+    blade.position.set(Math.cos(ang) * 0.37, -0.015, Math.sin(ang) * 0.37);
+    blade.rotation.y = -ang;
+    lobbyFan.add(blade);
+  }
+  group.add(lobbyFan);
+  ceilingFans.push(lobbyFan);
+
+  // CCTV Dome Camera, Society Intercom & Red Fire Extinguisher beside Ground Elevator
+  const cctvDome = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), blackGraniteMat);
+  cctvDome.position.set(-10.18, -8.58, -1.72);
+  group.add(cctvDome);
+  pushBox(alumParts, -10.36, -10.12, 2.15, 0.04, 0.24, 0.15);
+  const fireExt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.085, 0.085, 0.52, 12),
+    new THREE.MeshStandardMaterial({ color: 0xc92a2a, roughness: 0.32 }),
+  );
+  fireExt.position.set(-5.02, gY + 0.28, -2.42);
+  fireExt.castShadow = true;
+  group.add(fireExt);
+
   addPlant(-9.9, gY, -2.1, 1.2);
   addPlant(-9.9, gY, 2.3, 1.2);
+  addPlant(-3.72, gY, -2.05, 1.05);
+  addPlant(-3.72, gY, 3.85, 1.1);
   for (const sz of [-1.2, 2.8]) {
     pushBox(goldParts, -3.30, -9.46, sz, 0.08, 0.04, 0.14);
     const ls = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 0.18, 10), bulbGlowMat);
@@ -497,6 +546,21 @@ export function buildGroundFloor(params: {
   shrubInst.computeBoundingSphere();
   bloomInst.computeBoundingSphere();
   group.add(shrubInst, bloomInst);
+
+  // Two Courtyard Corner Ashoka / Palm Trees framing the Wrought-Iron Gate
+  for (const tz of [-3.55, 3.55]) {
+    const trunk = new THREE.CylinderGeometry(0.09, 0.13, 2.8, 8);
+    trunk.translate(-14.65, gY + 1.4, tz);
+    walnutParts.push(trunk);
+    for (let tier = 0; tier < 3; tier++) {
+      const crown = new THREE.Mesh(
+        new THREE.ConeGeometry(0.68 - tier * 0.14, 1.15, 9),
+        plantLeafMat,
+      );
+      crown.position.set(-14.65, gY + 2.45 + tier * 0.65, tz);
+      group.add(crown);
+    }
+  }
 
   // Courtyard Teak & Cast-Iron Bench (-12.3, -11.26, -3.25)
   pushBox(walnutParts, -12.3, -11.20, -3.25, 1.34, 0.05, 0.48);
@@ -770,8 +834,30 @@ export function buildGroundFloor(params: {
   const bJar = new THREE.CylinderGeometry(0.075, 0.075, 0.19, 12);
   bJar.translate(-17.78, -10.51, -4.96);
   glassParts.push(bJar);
+  // Glass Bun-Maska Display Box on Chai Counter
+  const bunBox = new THREE.BoxGeometry(0.24, 0.16, 0.18);
+  bunBox.translate(-18.14, -10.53, -5.36);
+  glassParts.push(bunBox);
   group.add(new THREE.Mesh(mergeStatic(glassParts), glassChaiMat));
   group.add(new THREE.Mesh(mergeStatic(teaParts), chaiAmberMat));
+
+  // Hanging Colorful Snack / Chips Sachets under Tapri Eave + Beverage Crates + Newspaper Stack
+  const sachetColors = [0xef4444, 0xf59e0b, 0x22c55e, 0x3b82f6];
+  for (const sx of [-19.05, -17.75]) {
+    for (let si = 0; si < 4; si++) {
+      const pack = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 0.13, 0.03),
+        new THREE.MeshStandardMaterial({ color: sachetColors[si], roughness: 0.45 }),
+      );
+      pack.position.set(sx, -9.96 - si * 0.14, -4.76);
+      group.add(pack);
+    }
+  }
+  addBox(-17.32, gY + 0.16, -5.18, 0.42, 0.32, 0.34, new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.62 }), {
+    collide: true,
+    platformLabel: 'Tapri Beverage Crate',
+  });
+  addBox(-17.32, gY + 0.36, -5.18, 0.32, 0.08, 0.24, ceramicWhiteMat);
 
   const kulhadParts: THREE.BufferGeometry[] = [];
   for (let ki = 0; ki < 4; ki++) {
@@ -880,6 +966,34 @@ export function buildGroundFloor(params: {
   zebraInst.instanceMatrix.needsUpdate = true;
   zebraInst.computeBoundingSphere();
   group.add(zebraInst);
+
+  // Society Green Street Dustbin & Yellow-Black Boulevard Speed-Breaker
+  const streetBin = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.20, 0.17, 0.54, 12),
+    new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.58 }),
+  );
+  streetBin.position.set(-16.15, gY + 0.27, 2.15);
+  streetBin.castShadow = true;
+  group.add(streetBin);
+  colliders.push({ minX: -16.37, maxX: -15.93, minZ: 1.93, maxZ: 2.37, minY: gY, maxY: gY + 0.56 });
+  platforms.push({
+    id: 'street_dustbin',
+    label: 'Street Society Bin',
+    minX: -16.34,
+    maxX: -15.96,
+    minZ: 1.96,
+    maxZ: 2.34,
+    y: gY + 0.56,
+  });
+
+  for (let sb = 0; sb < 8; sb++) {
+    const seg = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.045, 0.36),
+      sb % 2 === 0 ? kerbYellowMat : kerbDarkMat,
+    );
+    seg.position.set(-32.2 + sb * 1.32, gY + 0.022, -9.5);
+    group.add(seg);
+  }
 
   // Cantilevered Sodium Streetlamps along Boulevard (merged into blackIronParts + 1 sodiumHeadMesh)
   const sodiumHeadMat = new THREE.MeshBasicMaterial({ color: 0xffae42 });

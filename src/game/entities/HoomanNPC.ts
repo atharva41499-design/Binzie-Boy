@@ -157,7 +157,7 @@ export class HoomanNPC {
     this.bodyGroup.add(this.shoulderAnchor);
 
     // Articulated Arms (bare forearms for Atharva's tee; sleeveless bare arms + bangle for Shruti)
-    const armX = isAtharva ? 0.20 : 0.176;
+    const armX = isAtharva ? 0.188 : 0.166;
     const shoulderY = isAtharva ? 1.325 : 1.315;
     const lArm = buildArticulatedArm({
       x: -armX,

@@ -408,10 +408,10 @@ export function buildArticulatedArm(params: {
   root.position.set(x, shoulderY, 0);
 
   const shoulderCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.048, 10, 8),
+    new THREE.SphereGeometry(0.056, 10, 8),
     shoulderCapMat ?? upperMat,
   );
-  shoulderCap.scale.set(0.86, 0.92, 0.86);
+  shoulderCap.scale.set(0.95, 0.96, 0.92);
   root.add(shoulderCap);
 
   const upper = new THREE.Mesh(upperArmGeo, upperMat);
@@ -720,29 +720,37 @@ export function buildHumanHead(opts: HumanHeadOptions): THREE.Group {
   // Hairstyles (zero BoxGeometry hair blocks!)
   if (opts.hairStyle === 'messy_fade_spiky') {
     // Buzzed/faded close back & sides + thick swept-up messy spiky top (matches Atharva's photos)
-    const fadeCap = new THREE.Mesh(new THREE.SphereGeometry(0.114, 16, 12), opts.hairMat);
-    fadeCap.scale.set(0.96, 0.84, 1.01);
-    fadeCap.position.set(0, 0.038, -0.018);
+    const fadeBack = new THREE.Mesh(
+      new THREE.SphereGeometry(0.111, 16, 12, Math.PI * 0.52, Math.PI * 0.96, Math.PI * 0.28, Math.PI * 0.56),
+      opts.hairMat,
+    );
+    fadeBack.scale.set(0.95, 0.94, 0.98);
+    fadeBack.position.set(0, -0.008, -0.008);
+    headGroup.add(fadeBack);
+
+    const fadeCap = new THREE.Mesh(new THREE.SphereGeometry(0.116, 16, 12), opts.hairMat);
+    fadeCap.scale.set(0.98, 0.86, 1.03);
+    fadeCap.position.set(0, 0.040, -0.016);
     headGroup.add(fadeCap);
 
-    const topCrown = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.085, 6, 12), opts.hairMat);
+    const topCrown = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.092, 6, 12), opts.hairMat);
     topCrown.rotation.x = Math.PI / 2 - 0.18;
-    topCrown.scale.set(1.16, 0.92, 0.72);
-    topCrown.position.set(0, 0.105, 0.008);
+    topCrown.scale.set(1.20, 0.94, 0.74);
+    topCrown.position.set(0, 0.106, 0.008);
     headGroup.add(topCrown);
 
     // Sculpted messy spiky hair locks sweeping up & slightly right
     const spikeSpecs: Array<[number, number, number, number, number, number]> = [
-      [-0.048, 0.128, 0.048, 0.42, 0.25, 0.034],
-      [-0.016, 0.142, 0.056, 0.35, 0.05, 0.038],
-      [0.022, 0.140, 0.054, 0.32, -0.18, 0.038],
-      [0.054, 0.124, 0.042, 0.38, -0.34, 0.032],
-      [-0.032, 0.136, 0.002, -0.22, 0.24, 0.036],
-      [0.010, 0.144, 0.004, -0.15, -0.08, 0.040],
-      [0.044, 0.130, -0.008, -0.24, -0.30, 0.034],
+      [-0.052, 0.128, 0.048, 0.42, 0.28, 0.036],
+      [-0.018, 0.144, 0.058, 0.35, 0.06, 0.040],
+      [0.022, 0.142, 0.054, 0.32, -0.18, 0.040],
+      [0.056, 0.124, 0.042, 0.38, -0.34, 0.034],
+      [-0.034, 0.138, 0.002, -0.22, 0.24, 0.038],
+      [0.010, 0.146, 0.004, -0.15, -0.08, 0.042],
+      [0.046, 0.130, -0.008, -0.24, -0.30, 0.036],
     ];
     for (const [hx, hy, hz, rx, rz, r] of spikeSpecs) {
-      const tuft = new THREE.Mesh(new THREE.ConeGeometry(r, r * 2.2, 7), opts.hairMat);
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(r, r * 2.25, 7), opts.hairMat);
       tuft.position.set(hx, hy, hz);
       tuft.rotation.set(rx, 0, rz);
       headGroup.add(tuft);
