@@ -7,3 +7,8 @@ coverage/
 .env*
 !.env.example
 .rollback/
+.qa_tmp/
+.aistudio/
+public/assets/aistudio/*
+!public/assets/aistudio/PXL_20260824_155835542_26236f33.jpg
+!public/assets/aistudio/PXL_20261107_162933945_7855e5a2.jpg

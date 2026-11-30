@@ -29,10 +29,26 @@ export class CatAudioEngine {
   public async loadManifest(): Promise<AudioManifest> {
     try {
       const res = await fetch('/api/brownie-audio');
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as { manifest?: AudioManifest };
         if (data.manifest) {
           this.manifest = { ...EMPTY_MANIFEST, ...data.manifest };
+          this.bufferCache.clear();
+          return this.manifest;
+        }
+      }
+    } catch {
+      // Static hosting without Express API: fall back to bundled static manifest
+    }
+
+    try {
+      const baseUrl = import.meta.env.BASE_URL || '/';
+      const staticRes = await fetch(`${baseUrl}audio/brownie/manifest.json`);
+      if (staticRes.ok) {
+        const parsed = (await staticRes.json()) as AudioManifest;
+        if (parsed && typeof parsed === 'object') {
+          this.manifest = { ...EMPTY_MANIFEST, ...parsed };
           this.bufferCache.clear();
         }
       }
@@ -157,7 +173,12 @@ export class CatAudioEngine {
       return this.bufferCache.get(url) ?? null;
     }
     try {
-      const res = await fetch(url);
+      const baseUrl = import.meta.env.BASE_URL || '/';
+      const resolvedUrl =
+        url.startsWith('/') && !url.startsWith(baseUrl)
+          ? `${baseUrl}${url.slice(1)}`
+          : url;
+      const res = await fetch(resolvedUrl);
       if (!res.ok) return null;
       const arr = await res.arrayBuffer();
       const buf = await ctx.decodeAudioData(arr);
