@@ -19,6 +19,7 @@ export interface RivalCatConfig {
 export class RivalCatNPC {
   public readonly id: RivalCatSpeaker;
   public readonly title: string;
+  public readonly coat: RivalCatCoat;
   public readonly root = new THREE.Group();
   public readonly homePos: THREE.Vector3;
   public readonly floorY: number;
@@ -33,6 +34,7 @@ export class RivalCatNPC {
   private patrolWait = 1.2;
   private gaitTime = 0;
   private fightClock = 0;
+  private knockedOutTimer = 0;
   private hissCooldown = 0;
 
   constructor(
@@ -42,6 +44,7 @@ export class RivalCatNPC {
   ) {
     this.id = config.id;
     this.title = config.title;
+    this.coat = config.coat;
     this.homePos = config.homePos.clone();
     this.patrolBounds = { ...config.patrolBounds };
     this.floorY = config.floorY;
@@ -75,6 +78,7 @@ export class RivalCatNPC {
   public finishFightRetreat() {
     this.state = 'retreating';
     this.retreatTimer = 11.0;
+    this.knockedOutTimer = 0.45;
     this.fightsLost += 1;
     this.targetPos.set(
       this.homePos.x + (Math.random() > 0.5 ? 1.4 : -1.4),
@@ -88,6 +92,7 @@ export class RivalCatNPC {
   public reset() {
     this.state = 'patrol';
     this.retreatTimer = 0;
+    this.knockedOutTimer = 0;
     this.fightsLost = 0;
     this.hissCooldown = 0;
     this.root.position.copy(this.homePos);
@@ -126,46 +131,54 @@ export class RivalCatNPC {
 
     if (this.state === 'fighting') {
       this.fightClock += dt;
-      // Face Brownie and scramble/pounce in close quarters
+      // Scramble aggressively into center scuffle and spin/tumble
       const dx = browniePos.x - this.root.position.x;
       const dz = browniePos.z - this.root.position.z;
       const d = Math.hypot(dx, dz);
-      const targetYaw = Math.atan2(dx, dz);
+      const targetYaw = Math.atan2(dx, dz) + Math.sin(this.fightClock * 16) * 0.6;
       this.root.rotation.y += Math.atan2(
         Math.sin(targetYaw - this.root.rotation.y),
         Math.cos(targetYaw - this.root.rotation.y),
-      ) * (1 - Math.exp(-16 * dt));
+      ) * (1 - Math.exp(-20 * dt));
 
-      if (d > 0.56) {
-        this.root.position.x += (dx / d) * dt * 2.2;
-        this.root.position.z += (dz / d) * dt * 2.2;
+      if (d > 0.34) {
+        this.root.position.x += (dx / d) * dt * 2.9;
+        this.root.position.z += (dz / d) * dt * 2.9;
       } else {
-        // Side-circle dance during cat brawl
-        this.root.position.x += (-dz / Math.max(0.1, d)) * Math.sin(this.fightClock * 8) * dt * 1.1;
-        this.root.position.z += (dx / Math.max(0.1, d)) * Math.sin(this.fightClock * 8) * dt * 1.1;
+        this.root.position.x += (-dz / Math.max(0.1, d)) * Math.sin(this.fightClock * 12) * dt * 1.4;
+        this.root.position.z += (dx / Math.max(0.1, d)) * Math.sin(this.fightClock * 12) * dt * 1.4;
       }
       this.root.position.x = THREE.MathUtils.clamp(this.root.position.x, this.patrolBounds.minX, this.patrolBounds.maxX);
       this.root.position.z = THREE.MathUtils.clamp(this.root.position.z, this.patrolBounds.minZ, this.patrolBounds.maxZ);
-      this.root.position.y = this.floorY + Math.abs(Math.sin(this.fightClock * 16)) * 0.08;
+      this.root.position.y = this.floorY + Math.abs(Math.sin(this.fightClock * 20)) * 0.10;
 
-      this.rig.bodyRig.position.y = 0.165;
-      this.rig.bodyRig.rotation.x = -0.22 + Math.sin(this.fightClock * 24) * 0.12;
-      this.rig.bodyRig.rotation.z = Math.sin(this.fightClock * 28) * 0.16;
-      this.rig.jawGroup.rotation.x = 0.42;
-      this.rig.earL.rotation.z = 0.95;
-      this.rig.earR.rotation.z = -0.95;
+      this.rig.bodyRig.position.y = 0.168;
+      this.rig.bodyRig.rotation.x = Math.sin(this.fightClock * 24) * 0.34;
+      this.rig.bodyRig.rotation.z = Math.cos(this.fightClock * 30) * 0.44;
+      this.rig.jawGroup.rotation.x = 0.48;
+      this.rig.earL.rotation.z = 1.05;
+      this.rig.earR.rotation.z = -1.05;
       this.rig.legs.forEach((leg, idx) => {
-        if (idx < 2) {
-          const phase = this.fightClock * 28 + idx * Math.PI;
-          leg.rotation.x = -1.25 + Math.sin(phase) * 0.55;
-        } else {
-          leg.rotation.x = 0.45;
-        }
+        const phase = this.fightClock * 32 + idx * (Math.PI * 0.5);
+        leg.rotation.x = (idx < 2 ? -1.35 : 0.6) + Math.sin(phase) * 0.65;
       });
       this.rig.tailSegs.forEach((seg, idx) => {
-        seg.rotation.x = idx === 0 ? 1.15 : 0.25;
-        seg.rotation.y = Math.sin(this.fightClock * 18 + idx) * 0.24;
+        seg.rotation.x = idx === 0 ? 1.25 : 0.32;
+        seg.rotation.y = Math.sin(this.fightClock * 22 + idx) * 0.28;
       });
+      return;
+    }
+
+    // Brief cartoonish KO stagger after losing a fight before dashing away
+    if (this.state === 'retreating' && this.knockedOutTimer > 0) {
+      this.knockedOutTimer = Math.max(0, this.knockedOutTimer - dt);
+      const u = 1 - this.knockedOutTimer / 0.45;
+      this.root.position.y = this.floorY + Math.sin(u * Math.PI) * 0.16;
+      this.root.rotation.y += dt * 12;
+      this.rig.bodyRig.rotation.z = Math.sin(u * Math.PI * 4) * 0.36;
+      this.rig.bodyRig.rotation.x = -0.22;
+      this.rig.earL.rotation.z = 0.85;
+      this.rig.earR.rotation.z = -0.85;
       return;
     }
 

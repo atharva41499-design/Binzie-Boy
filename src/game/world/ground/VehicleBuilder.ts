@@ -15,6 +15,9 @@ export interface BuiltTrafficFleet {
 
 export interface BuiltParkedVehicles {
   carHazardLights: THREE.Mesh[];
+  sedanRoot: THREE.Group;
+  carAlarmRing: THREE.Mesh;
+  carHeadlightMat: THREE.MeshStandardMaterial;
 }
 
 function mergeNormalized(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
@@ -365,6 +368,21 @@ export function buildParkedVehicles(params: {
     sedanRoot.add(blink);
     carHazardLights.push(blink);
   }
+
+  const carAlarmRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.4, 1.58, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  carAlarmRing.rotation.x = -Math.PI / 2;
+  carAlarmRing.position.set(0, 0.035, 0);
+  carAlarmRing.visible = false;
+  sedanRoot.add(carAlarmRing);
 
   // Aligned Sedan Colliders & Jump Platforms (preserve Warm Car Bonnet & Parked Car Roof)
   colliders.push({ minX: -20.56, maxX: -19.04, minZ: 2.05, maxZ: 3.30, minY: groundY, maxY: groundY + 0.77 });
@@ -818,7 +836,7 @@ export function buildParkedVehicles(params: {
     isHighPerch: true,
   });
 
-  return { carHazardLights };
+  return { carHazardLights, sedanRoot, carAlarmRing, carHeadlightMat: headlightMat };
 }
 
 export function createTrafficFleet(group: THREE.Group): BuiltTrafficFleet {

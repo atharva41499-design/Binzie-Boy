@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { CatAudioEngine } from './audio/CatAudioEngine';
 import { ThirdPersonCamera } from './camera/ThirdPersonCamera';
 import { BrownieCat } from './entities/BrownieCat';
+import { FightCloudEffect } from './entities/FightCloudEffect';
 import { GuardDogNPC } from './entities/GuardDogNPC';
 import { HoomanNPC, type HoomanWaypoint } from './entities/HoomanNPC';
 import { LulzaCatNPC } from './entities/LulzaCatNPC';
@@ -51,6 +52,13 @@ interface FurTuftParticle {
   mesh: THREE.Mesh;
   vel: THREE.Vector3;
   ttl: number;
+}
+
+interface WaterDropParticle {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  ttl: number;
+  floorY: number;
 }
 
 const BUCKET_CHALLENGE_DEFS: Array<{ id: string; label: string }> = [
@@ -122,6 +130,7 @@ export class BrownieGameEngine {
   private readonly lulza: LulzaCatNPC;
   private readonly guardDog: GuardDogNPC;
   private readonly rivalCats: RivalCatNPC[];
+  private readonly fightCloud: FightCloudEffect;
   private readonly caughtPigeonGroup = new THREE.Group();
   private readonly caughtPigeonWingL: THREE.Mesh;
   private readonly caughtPigeonWingR: THREE.Mesh;
@@ -144,6 +153,15 @@ export class BrownieGameEngine {
   private readonly bloodDropMat = new THREE.MeshStandardMaterial({
     color: 0xa30b12,
     roughness: 0.25,
+    metalness: 0.08,
+  });
+  private readonly waterDrops: WaterDropParticle[] = [];
+  private readonly waterDropGeo = new THREE.SphereGeometry(0.015, 6, 5);
+  private readonly waterDropMat = new THREE.MeshStandardMaterial({
+    color: 0xb9ecff,
+    transparent: true,
+    opacity: 0.85,
+    roughness: 0.12,
     metalness: 0.08,
   });
   private readonly bloodSplatterTex: THREE.CanvasTexture;
@@ -393,7 +411,7 @@ export class BrownieGameEngine {
     this.isSoftwareGl = isSoftwareWebGLContext(this.renderer.getContext());
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.14;
+    this.renderer.toneMappingExposure = 1.16;
     const pixelRatio = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5);
     this.renderer.setPixelRatio(pixelRatio);
     const initW = container.clientWidth || window.innerWidth;
@@ -417,12 +435,12 @@ export class BrownieGameEngine {
     // Balanced studio environment reflections for porcelain, chrome, brass, glass, vehicles & feline eyes
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.52;
+    this.scene.environmentIntensity = 0.64;
     pmrem.dispose();
 
     // Procedural textures & Apartment World
     this.textures = createApartmentTextures(this.renderer.capabilities.getMaxAnisotropy());
-    this.apartment = buildApartment(this.textures);
+    this.apartment = buildApartment(this.textures, !this.isSoftwareGl);
     this.scene.add(this.apartment.group);
 
     // Brownie the Binzie Cat (long-hair ginger coat, lion mane ruff, nose freckles, fur bump & bottle-brush tail)
@@ -562,6 +580,9 @@ export class BrownieGameEngine {
       this.scene.add(rc.root);
     }
 
+    this.fightCloud = new FightCloudEffect(this.textures.glowHalo);
+    this.scene.add(this.fightCloud.root);
+
     // Flapping live pigeon mesh shown in Brownie's mouth when caught
     const cpBodyMat = new THREE.MeshStandardMaterial({ color: 0x8b95a3, roughness: 0.78 });
     const cpWingMat = new THREE.MeshStandardMaterial({ color: 0x626b78, roughness: 0.8 });
@@ -636,6 +657,12 @@ export class BrownieGameEngine {
       bm.visible = false;
       this.scene.add(bm);
       this.bloodDrops.push({ mesh: bm, vel: new THREE.Vector3(), ttl: 0, floorY: 0 });
+    }
+    for (let i = 0; i < 18; i++) {
+      const wm = new THREE.Mesh(this.waterDropGeo, this.waterDropMat);
+      wm.visible = false;
+      this.scene.add(wm);
+      this.waterDrops.push({ mesh: wm, vel: new THREE.Vector3(), ttl: 0, floorY: 0 });
     }
 
     for (let i = 0; i < 18; i++) {
@@ -855,6 +882,11 @@ export class BrownieGameEngine {
     this.apartment.setRoomLightDimmed('living', false);
     this.apartment.setRoomLightDimmed('kitchen', false);
     this.apartment.setRoomLightDimmed('study', false);
+    this.apartment.resetInteractiveVisuals();
+    for (const w of this.waterDrops) {
+      w.ttl = 0;
+      w.mesh.visible = false;
+    }
     this.comboCount = 0;
     this.comboTimer = 0;
     // Restore persistent bucket achievements so restarting never wipes earned Bucket List milestones
@@ -880,6 +912,8 @@ export class BrownieGameEngine {
       ft.mesh.visible = false;
     }
     this.activeCatFight = null;
+    this.fightCloud.stop();
+    this.brownie.root.visible = true;
     this.dogTeaseChaosCooldown = 0;
     this.dogSnapKnockCooldown = 0;
     this.squirrelClimb = 0;
@@ -910,6 +944,7 @@ export class BrownieGameEngine {
     this.lulza.reset();
     this.guardDog.reset();
     for (const rc of this.rivalCats) {
+      rc.root.visible = true;
       rc.reset();
     }
 
@@ -946,8 +981,6 @@ export class BrownieGameEngine {
     this.deliveryDespawnTimer = 0;
     this.apartment.deliveryBagGroup.visible = false;
     this.laundryYanked = false;
-    this.apartment.terraceLaundryGroup.position.set(-11.65, 1.68, 1.5);
-    this.apartment.terraceLaundryGroup.rotation.set(0, 0, 0);
     this.sheruBarkTimer = 0;
     this.carAlarmTimer = 0;
 
@@ -1587,7 +1620,7 @@ export class BrownieGameEngine {
 
     this.rainBlend = THREE.MathUtils.damp(this.rainBlend, this.monsoonMode ? 1 : 0, 3.2, dt);
     if (this.carAlarmTimer > 0) this.carAlarmTimer = Math.max(0, this.carAlarmTimer - dt);
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.52, 0.30, this.midnightBlend) * THREE.MathUtils.lerp(1.0, 0.85, this.rainBlend);
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.64, 0.38, this.midnightBlend) * THREE.MathUtils.lerp(1.0, 0.85, this.rainBlend);
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.fogColorScratch.copy(this.fogColorEvening).lerp(this.fogColorMidnight, this.midnightBlend);
       this.fogColorScratch.lerp(this.fogColorMonsoon, this.rainBlend * 0.65);
@@ -1964,12 +1997,29 @@ export class BrownieGameEngine {
       }
     }
 
-    // Action override timer (groom / scratch / drink / pounce_attack / stretch_yawn)
+    // Animate crisp water splash droplets (sink tap & goldfish bowl)
+    for (let i = 0; i < this.waterDrops.length; i++) {
+      const w = this.waterDrops[i];
+      if (w.ttl > 0) {
+        w.ttl -= dt;
+        w.vel.y -= 9.8 * dt;
+        w.mesh.position.addScaledVector(w.vel, dt);
+        if (w.mesh.position.y <= w.floorY + 0.01 || w.ttl <= 0) {
+          w.ttl = 0;
+          w.mesh.visible = false;
+        }
+      }
+    }
+
+    // Action override timer (groom / scratch / drink / pounce_attack / paw_interact / stretch_yawn)
     if (this.actionOverrideTimer > 0) {
       this.actionOverrideTimer -= dt;
       if (this.actionOverrideTimer <= 0) {
         if (this.actionOverride === 'stretch_yawn' && this.autoIdlePoseActive) {
           this.actionState = 'rest_chin';
+        } else if (this.sitTargetPos) {
+          const spot = this.apartment.sitSpots.find((s) => s.id === this.sittingSpotId);
+          this.actionState = spot ? spot.mode : 'sit_in';
         }
         this.actionOverride = null;
       }
@@ -2083,16 +2133,16 @@ export class BrownieGameEngine {
     // Handle special latched states (Shoulder Goblin leap_in / clinging / vault_out)
     if (this.goblinTarget) {
       if (this.goblinPhase === 'leap_in') {
-        this.goblinPhaseT += dt / 0.22;
+        this.goblinPhaseT += dt / 0.25;
         const u = Math.min(1, this.goblinPhaseT);
         this.goblinTarget.shoulderAnchor.getWorldPosition(_v1);
         this.catPos.lerpVectors(this.goblinStartPos, _v1, u);
-        this.catPos.y += Math.sin(u * Math.PI) * 0.42;
-        this.catYaw = lerpAngle(this.catYaw, this.goblinTarget.root.rotation.y, 1 - Math.exp(-18 * dt));
-        this.actionState = 'pounce_attack';
+        this.catPos.y += Math.sin(u * Math.PI) * 0.46;
+        this.catYaw = lerpAngle(this.catYaw, this.goblinTarget.root.rotation.y, 1 - Math.exp(-20 * dt));
+        this.actionState = 'goblin_leap';
         if (u >= 1) {
           this.goblinPhase = 'clinging';
-          this.goblinTarget.triggerShaken(2.4);
+          this.goblinTarget.triggerShaken(2.3, 'panic');
           this.triggerGoblinHumanReaction(this.goblinTarget);
         }
       } else if (this.goblinPhase === 'clinging') {
@@ -2116,13 +2166,14 @@ export class BrownieGameEngine {
           this.goblinStartPos.copy(this.catPos);
           this.goblinPhase = 'vault_out';
           this.goblinPhaseT = 0;
+          this.goblinTarget.triggerDizzyStun(2.8);
         }
       } else {
-        this.goblinPhaseT += dt / 0.30;
+        this.goblinPhaseT += dt / 0.36;
         const u = Math.min(1, this.goblinPhaseT);
         this.catPos.lerpVectors(this.goblinStartPos, this.goblinVaultTarget, u);
-        this.catPos.y += Math.sin(u * Math.PI) * 0.38;
-        this.actionState = 'jump';
+        this.catPos.y += Math.sin(u * Math.PI) * 0.50;
+        this.actionState = 'goblin_vault';
         if (u >= 1) {
           this.catPos.copy(this.goblinVaultTarget);
           this.lastSafeCatPos.copy(this.catPos);
@@ -2138,39 +2189,61 @@ export class BrownieGameEngine {
       return;
     }
 
-    // Active Local Cat Brawl!
+    // Active Local Cat Brawl (Tom & Jerry Cartoon Scuffle Cloud + 2-3 Frame Popping Limbs & Heads!)
     if (this.activeCatFight) {
       const fight = this.activeCatFight;
       fight.timer += dt;
+      const progress = Math.min(1, fight.timer / fight.duration);
       fight.cat.update(dt, this.catPos);
 
       const dx = fight.cat.root.position.x - this.catPos.x;
       const dz = fight.cat.root.position.z - this.catPos.z;
       const d = Math.hypot(dx, dz);
       if (d > 0.02) {
-        this.catYaw = lerpAngle(this.catYaw, Math.atan2(dx, dz), 1 - Math.exp(-18 * dt));
+        this.catYaw = lerpAngle(this.catYaw, Math.atan2(dx, dz), 1 - Math.exp(-20 * dt));
       }
-      if (d > 0.52) {
-        _v1.set(this.catPos.x + (dx / d) * dt * 2.4, fight.cat.floorY, this.catPos.z + (dz / d) * dt * 2.4);
+      if (d > 0.32) {
+        _v1.set(this.catPos.x + (dx / d) * dt * 3.0, fight.cat.floorY, this.catPos.z + (dz / d) * dt * 3.0);
         const safeFight = this.resolveWallCollision(this.catPos, _v1, 0.15, fight.cat.floorY);
         this.catPos.x = safeFight.x;
         this.catPos.z = safeFight.z;
       }
-      this.catPos.y = fight.cat.floorY + Math.abs(Math.sin(fight.timer * 15)) * 0.09;
-      this.actionState = 'pounce_attack';
+      this.catPos.y = fight.cat.floorY + Math.abs(Math.sin(fight.timer * 20)) * 0.10;
+      this.actionState = 'cat_fight';
+
+      // Center of cartoon fight cloud sits at midpoint between Brownie and Rival Cat
+      _v2.copy(this.catPos).add(fight.cat.root.position).multiplyScalar(0.5);
+      _v2.y = fight.cat.floorY;
+      this.fightCloud.update(dt, _v2, this.camera.position, progress);
+
+      // Hide raw 3D bodies during core cloud scuffle so only cartoon popping limbs/heads emerge cleanly
+      const insideCloud = progress > 0.10 && progress < 0.86;
+      this.brownie.root.visible = !insideCloud;
+      fight.cat.root.visible = !insideCloud;
 
       if (fight.timer >= fight.nextTuftAt) {
-        fight.nextTuftAt += 0.28;
-        this.spawnFurTufts(this.catPos, 4);
+        fight.nextTuftAt += 0.24;
+        this.spawnFurTufts(_v2, 5);
       }
 
       if (fight.timer >= fight.duration) {
         const defeated = fight.cat;
         this.activeCatFight = null;
+        this.fightCloud.stop();
+        this.brownie.root.visible = true;
+        defeated.root.visible = true;
         this.catPos.y = defeated.floorY;
         this.lastSafeCatPos.copy(this.catPos);
         this.grounded = true;
+
+        // Launch defeated rival slightly back for dramatic dizzy KO stagger
+        const awayX = defeated.root.position.x - this.catPos.x;
+        const awayZ = defeated.root.position.z - this.catPos.z;
+        const awayLen = Math.hypot(awayX, awayZ) || 1;
+        defeated.root.position.x += (awayX / awayLen) * 0.45;
+        defeated.root.position.z += (awayZ / awayLen) * 0.45;
         defeated.finishFightRetreat();
+
         this.stats.catFightsWon += 1;
         this.zoomiesMeter = Math.min(100, this.zoomiesMeter + 35);
         this.registerChaos(65, 'cat_fight');
@@ -2277,6 +2350,9 @@ export class BrownieGameEngine {
       this.catPos.lerp(this.sitTargetPos, 1 - Math.exp(-12 * dt));
       this.audio.setPurring(true);
       this.sitTimer += dt;
+      if (this.actionOverride) {
+        this.actionState = this.actionOverride;
+      }
       this.syncBrownieAndWorld(dt, 0);
       return;
     }
@@ -2701,12 +2777,13 @@ export class BrownieGameEngine {
     // Update Chained Courtyard Guard Dog Kaalu
     this.dogTeaseChaosCooldown = Math.max(0, this.dogTeaseChaosCooldown - dt);
     this.dogSnapKnockCooldown = Math.max(0, this.dogSnapKnockCooldown - dt);
-    this.guardDog.update(dt, this.catPos, (isFirstPissOff) => {
-      this.audio.playDogBark(true);
-      this.pushBubble('Kaalu', 'WOOF WOOF WOOF!! *snaps taut iron chain at Brownie*');
+    this.guardDog.update(dt, this.catPos, (isFirstPissOff, distToCat) => {
+      const vol = THREE.MathUtils.clamp(1.0 - (distToCat - 1.2) / 4.2, 0.14, 0.70);
+      this.audio.playDogBark(true, vol);
       this.watchman.sendToInvestigate(this.guardDog.stakePos, 5.5, false);
       if (isFirstPissOff || this.dogTeaseChaosCooldown <= 0) {
-        this.dogTeaseChaosCooldown = 6.5;
+        this.dogTeaseChaosCooldown = 9.5;
+        this.pushBubble('Kaalu', 'WOOF! *tugs iron chain at Brownie*');
         this.stats.dogsPissedOff += 1;
         this.registerChaos(55, 'dog_taunt');
       }
@@ -2841,6 +2918,9 @@ export class BrownieGameEngine {
 
     // 0. If already loafing on Atharva's open laptop -> Mash Keyboard Keys!
     if (this.sittingSpotId === 'sofa_laptop' && this.sitTargetPos) {
+      this.actionOverride = 'paw_interact';
+      this.actionOverrideTimer = 0.45;
+      this.apartment.triggerLaptopMashPulse();
       this.audio.playKeyboardMash();
       this.pushBubble('Brownie', 'asdfjkl;;;binzie!!');
       this.drainHoomanEnergy(8, 'Atharva', 'HEY!! Stop typing gibberish into my terminal!!');
@@ -2922,6 +3002,9 @@ export class BrownieGameEngine {
         this.caughtPigeonGroup.visible = false;
         this.hoardCount += 1;
         this.stats.hoardStashed += 1;
+        this.apartment.triggerHoardSparkle();
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.45;
         this.audio.playLootPickup();
         this.pushBubble('Brownie', `Stashed pigeon prize on Secret Hoard! (${this.hoardCount} treasures)`);
         this.registerChaos(65, 'hoard_collector');
@@ -2988,13 +3071,13 @@ export class BrownieGameEngine {
       this.actionOverride = 'pounce_attack';
       this.actionOverrideTimer = 0.45;
       this.guardDog.pissOff(6.5);
-      this.audio.playDogBark(true);
+      this.audio.playDogBark(true, 0.78);
       void this.audio.playSlot('zoomies_yowl');
-      this.dogTeaseChaosCooldown = 6.5;
+      this.dogTeaseChaosCooldown = 9.5;
       this.stats.dogsPissedOff += 1;
       this.registerChaos(55, 'dog_taunt');
       this.pushBubble('Brownie', '*bap-hiss right in front of Kaalu’s nose!*');
-      this.pushBubble('Kaalu', 'GRRRR WOOF WOOF!! *yanks iron chain until it groans*');
+      this.pushBubble('Kaalu', 'GRRRR WOOF!! *yanks iron chain*');
       this.emitHud();
       return;
     }
@@ -3045,6 +3128,7 @@ export class BrownieGameEngine {
 
         if (spot.isLaptop) {
           this.stats.laptopLoafs += 1;
+          this.apartment.triggerLaptopMashPulse();
           this.audio.playKeyboardMash();
           this.drainHoomanEnergy(14, 'Atharva', 'Binzie please, I am literally typing on that!');
           this.registerChaos(25, 'laptop_mash');
@@ -3074,19 +3158,20 @@ export class BrownieGameEngine {
           Math.abs(this.catPos.y) < 0.5 &&
           Math.hypot(this.catPos.x - 0.18, this.catPos.z - -9.55) < 1.05
         ) {
-          prop.vel.set(0, 0, 0);
-          prop.pos.set(
-            0.18 + (Math.random() - 0.5) * 0.24,
-            0.05,
-            -9.55 + (Math.random() - 0.5) * 0.24,
-          );
-          prop.mesh.position.copy(prop.pos);
           if (!this.stashedHoardIds.has(prop.id)) {
             this.stashedHoardIds.add(prop.id);
             this.hoardCount += 1;
             this.stats.hoardStashed += 1;
           }
+          const idx = Array.from(this.stashedHoardIds).indexOf(prop.id);
+          const angle = Math.max(0, idx) * 1.18;
+          prop.vel.set(0, 0, 0);
+          prop.pos.set(0.18 + Math.cos(angle) * 0.22, 0.05, -9.55 + Math.sin(angle) * 0.22);
+          prop.mesh.position.copy(prop.pos);
           if (prop.isPaperBall) this.stats.paperBallDelivered = true;
+          this.apartment.triggerHoardSparkle();
+          this.actionOverride = 'paw_interact';
+          this.actionOverrideTimer = 0.45;
           this.audio.playLootPickup();
           this.pushBubble('Brownie', `Stashed ${prop.label} on Bedroom Hoard! (${this.hoardCount} treasures)`);
           this.registerChaos(55, 'hoard_collector');
@@ -3216,14 +3301,26 @@ export class BrownieGameEngine {
     return null;
   }
 
+  private faceTarget(pos: THREE.Vector3) {
+    const dx = pos.x - this.catPos.x;
+    const dz = pos.z - this.catPos.z;
+    if (Math.hypot(dx, dz) > 0.05) {
+      this.catYaw = Math.atan2(dx, dz);
+    }
+  }
+
   private activateInteractiveZone(zone: (typeof this.apartment.interactiveZones)[number]) {
     switch (zone.id) {
       case 'cat_tv': {
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.55;
         this.catTvOn = !this.catTvOn;
         const tex = this.catTvOn ? this.textures.tvScreenCatTv : this.textures.tvScreenMusic;
         this.apartment.tvScreenMat.map = tex;
         this.apartment.tvScreenMat.emissiveMap = tex;
         this.apartment.tvScreenMat.needsUpdate = true;
+        this.apartment.triggerRemotePulse();
         this.audio.playSwitchClick();
         if (this.catTvOn) {
           void this.audio.playSlot('chirp_ekekek');
@@ -3236,10 +3333,14 @@ export class BrownieGameEngine {
         break;
       }
       case 'laser_pointer': {
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.55;
         this.laserActive = true;
         this.laserTimer = 25;
         this.laserTarget.set(0.1, 0.025, 0.25);
         this.apartment.laserDotMesh.visible = true;
+        this.apartment.triggerLaserPenPulse();
         this.audio.playSwitchClick();
         void this.audio.playSlot('chirp_ekekek');
         this.pushBubble('Brownie', 'RED DOT ACTIVATED! CHASE IT!');
@@ -3247,9 +3348,13 @@ export class BrownieGameEngine {
         break;
       }
       case 'catnip_pouch': {
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.55;
         this.catnipRemaining = 14;
         this.zoomiesMeter = 100;
         this.apartment.catnipJarMesh.rotation.z = 0.28;
+        this.spawnFurTufts(zone.pos, 4);
         void this.audio.playSlot('zoomies_yowl');
         this.pushBubble('Brownie', 'SILVERVINE CATNIP OVERDRIVE!!');
         this.drainHoomanEnergy(14, 'Shruti', 'HE GOT INTO THE SECRET CATNIP JAR ON THE COUNTER!');
@@ -3257,6 +3362,9 @@ export class BrownieGameEngine {
         break;
       }
       case 'tp_roll': {
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'scratch';
+        this.actionOverrideTimer = 0.85;
         if (this.tpShreds < 6) {
           this.tpShreds += 1;
           this.stats.tpShredded += 1;
@@ -3284,10 +3392,15 @@ export class BrownieGameEngine {
         break;
       }
       case 'sink_tap': {
+        this.faceTarget(_v1.set(1.94, 0.86, -6.32));
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.55;
         this.sinkTapOn = !this.sinkTapOn;
-        this.apartment.sinkWaterStream.visible = this.sinkTapOn;
+        this.apartment.setSinkTapActive(this.sinkTapOn);
         this.audio.playWaterSplash();
         if (this.sinkTapOn) {
+          this.apartment.triggerDrinkRipple('sink');
+          this.spawnWaterDrops(_v1.set(2.08, 0.90, -6.32), 8, 0.82);
           this.pushBubble('Brownie', '*bats shiny water stream*');
           this.drainHoomanEnergy(9, 'Atharva', 'Who turned the hallway sink tap back on?!');
           this.registerChaos(20, 'sink_splash');
@@ -3299,6 +3412,9 @@ export class BrownieGameEngine {
       case 'switch_living':
       case 'switch_kitchen':
       case 'switch_study': {
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.50;
         const roomKey =
           zone.id === 'switch_living' ? 'living' : zone.id === 'switch_kitchen' ? 'kitchen' : 'study';
         this.roomLightsDimmed[roomKey] = !this.roomLightsDimmed[roomKey];
@@ -3314,8 +3430,12 @@ export class BrownieGameEngine {
         break;
       }
       case 'front_door': {
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.55;
         this.frontDoorManuallyOpen = !this.frontDoorManuallyOpen;
-        this.audio.playSwitchClick();
+        this.apartment.triggerDoorLatch();
+        this.audio.playDoorHandleLatch();
         if (this.frontDoorManuallyOpen) {
           this.pushBubble('Brownie', 'Door pawed wide open! Time to prowl Floor 4 Corridor!');
           this.registerChaos(25, 'corridor_escape');
@@ -3325,6 +3445,10 @@ export class BrownieGameEngine {
         break;
       }
       case 'doorbell_402': {
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.50;
+        this.apartment.triggerDoorbellFlash('402');
         void this.audio.playDoorAlert();
         void this.audio.playSlot('zoomies_yowl');
         this.neighbor402.onDoorbellRung();
@@ -3338,6 +3462,10 @@ export class BrownieGameEngine {
         break;
       }
       case 'doorbell_401': {
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.50;
+        this.apartment.triggerDoorbellFlash('401');
         void this.audio.playDoorAlert();
         void this.audio.playSlot('zoomies_yowl');
         this.neighbor401.onDoorbellRung();
@@ -3354,8 +3482,11 @@ export class BrownieGameEngine {
       case 'scratch_living_sofa':
       case 'scratch_402_sofa':
       case 'scratch_401_sofa': {
+        this.faceTarget(zone.pos);
         this.actionOverride = 'scratch';
         this.actionOverrideTimer = 1.65;
+        this.apartment.triggerScratchVisual(zone.id);
+        this.spawnFurTufts(zone.pos, 4);
         this.audio.playPaperShred();
         this.stats.thingsScratched += 1;
         this.zoomiesMeter = Math.min(100, this.zoomiesMeter + 20);
@@ -3383,8 +3514,10 @@ export class BrownieGameEngine {
         break;
       }
       case 'drink_water_bowl': {
+        this.faceTarget(zone.pos);
         this.actionOverride = 'drink';
         this.actionOverrideTimer = 1.8;
+        this.apartment.triggerDrinkRipple('bowl');
         this.audio.playWaterSplash();
         this.zoomiesMeter = 100;
         this.patienceWarning = Math.max(0, this.patienceWarning - 15);
@@ -3393,8 +3526,10 @@ export class BrownieGameEngine {
         break;
       }
       case 'courtyard_milk': {
+        this.faceTarget(zone.pos);
         this.actionOverride = 'drink';
         this.actionOverrideTimer = 1.8;
+        this.apartment.triggerDrinkRipple('milk');
         this.audio.playWaterSplash();
         this.zoomiesMeter = 100;
         this.catnipRemaining = Math.max(this.catnipRemaining, 8);
@@ -3403,8 +3538,11 @@ export class BrownieGameEngine {
         break;
       }
       case 'neighbor_goldfish': {
-        this.actionOverride = 'pounce_attack';
-        this.actionOverrideTimer = 0.7;
+        this.faceTarget(_v1.set(-7.75, 0.88, 5.2));
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.65;
+        this.apartment.triggerGoldfishSplash();
+        this.spawnWaterDrops(_v1.set(-7.75, 0.95, 5.2), 12, 0.72);
         this.audio.playWaterSplash();
         void this.audio.playSlot('chirp_ekekek');
         this.pushBubble('Brownie', '*SPLASHES NEIGHBOR 402 GOLDFISH BOWL!!*');
@@ -3417,6 +3555,9 @@ export class BrownieGameEngine {
         break;
       }
       case 'sky_lookout': {
+        this.faceTarget(_v1.set(-12.4, 0.25, -1.75));
+        this.actionOverride = 'peek';
+        this.actionOverrideTimer = 1.6;
         void this.audio.playSlot('greeting_trill');
         this.pushBubble('Brownie', '*watches midnight street cars & neon city lights below*');
         this.registerChaos(15);
@@ -3424,6 +3565,9 @@ export class BrownieGameEngine {
       }
       case 'elevator_call_4': {
         if (this.elevatorAnim.active) break;
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.45;
         this.elevatorFloor = 4;
         this.apartment.elevatorCab.position.y = 0;
         this.elevatorDoorOpenForFloor = 4;
@@ -3434,6 +3578,9 @@ export class BrownieGameEngine {
       }
       case 'elevator_call_g': {
         if (this.elevatorAnim.active) break;
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.45;
         this.elevatorFloor = 0;
         this.apartment.elevatorCab.position.y = -11.5;
         this.elevatorDoorOpenForFloor = 0;
@@ -3459,6 +3606,7 @@ export class BrownieGameEngine {
         break;
       }
       case 'greet_minu': {
+        this.faceTarget(this.minu.root.position);
         this.minu.triggerCrushReact();
         void this.audio.playSlot('greeting_trill');
         if (this.alleyRespect) {
@@ -3472,6 +3620,9 @@ export class BrownieGameEngine {
         break;
       }
       case 'greet_lulza': {
+        this.faceTarget(this.lulza.root.position);
+        this.actionOverride = 'knead';
+        this.actionOverrideTimer = 1.1;
         this.lulzaBonded = true;
         this.lulza.nuzzled = true;
         this.lulza.triggerLoveReact();
@@ -3484,6 +3635,11 @@ export class BrownieGameEngine {
         break;
       }
       case 'secret_hoard': {
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'knead';
+        this.actionOverrideTimer = 1.2;
+        this.apartment.triggerHoardSparkle();
+        void this.audio.playSlot('purr_loop');
         this.pushBubble(
           'Brownie',
           `Secret Bedroom Hoard (${this.hoardCount} stashed). Bring Paper Ball, Milk Packet, Fried Fish, Whistle or Pigeons here!`,
@@ -3491,6 +3647,9 @@ export class BrownieGameEngine {
         break;
       }
       case 'taunt_401': {
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.55;
         this.sheruBarkTimer = 3.2;
         this.audio.playDogBark();
         void this.audio.playSlot('zoomies_yowl');
@@ -3502,9 +3661,14 @@ export class BrownieGameEngine {
       }
       case 'steal_delivery': {
         if (!this.deliveryActive) break;
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.55;
         this.deliveryActive = false;
         this.deliveryTimer = 36;
         this.apartment.deliveryBagGroup.visible = false;
+        this.apartment.triggerDeliveryBagRip();
+        this.spawnFurTufts(zone.pos, 4);
         this.stats.deliveriesHeisted += 1;
         this.audio.playPaperShred();
         const milkProp = this.apartment.props.find((p) => p.id === 'g_milk_packet');
@@ -3522,9 +3686,11 @@ export class BrownieGameEngine {
       }
       case 'yank_laundry': {
         if (this.laundryYanked) break;
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'pounce_attack';
+        this.actionOverrideTimer = 0.65;
         this.laundryYanked = true;
-        this.apartment.terraceLaundryGroup.position.set(-11.2, 0.04, 1.5);
-        this.apartment.terraceLaundryGroup.rotation.set(Math.PI / 2, 0.3, 0);
+        this.apartment.triggerLaundryDrop();
         this.audio.playPaperShred();
         void this.audio.playSlot('greeting_trill');
         this.pushBubble('Brownie', 'YANKED THE TERRACE DUPATTAS DOWN! Instant comfy pile!');
@@ -3533,6 +3699,9 @@ export class BrownieGameEngine {
         break;
       }
       case 'trigger_car_alarm': {
+        this.faceTarget(zone.pos);
+        this.actionOverride = 'paw_interact';
+        this.actionOverrideTimer = 0.55;
         this.carAlarmTimer = 6.0;
         this.stats.carAlarmsTriggered += 1;
         this.audio.playCarAlarm();
@@ -3588,6 +3757,25 @@ export class BrownieGameEngine {
     }
   }
 
+  private spawnWaterDrops(origin: THREE.Vector3, count: number, floorY = 0) {
+    let spawned = 0;
+    for (let i = 0; i < this.waterDrops.length && spawned < count; i++) {
+      const w = this.waterDrops[i];
+      if (w.ttl <= 0) {
+        w.mesh.visible = true;
+        w.mesh.position.set(
+          origin.x + (Math.random() - 0.5) * 0.08,
+          origin.y + 0.04,
+          origin.z + (Math.random() - 0.5) * 0.08,
+        );
+        w.vel.set((Math.random() - 0.5) * 2.0, 1.05 + Math.random() * 1.25, (Math.random() - 0.5) * 2.0);
+        w.floorY = floorY;
+        w.ttl = 1.1;
+        spawned += 1;
+      }
+    }
+  }
+
   private startCatFight(cat: RivalCatNPC) {
     if (this.activeCatFight) return;
     this.sitTargetPos = null;
@@ -3597,9 +3785,10 @@ export class BrownieGameEngine {
     this.activeCatFight = {
       cat,
       timer: 0,
-      duration: 1.85,
-      nextTuftAt: 0.1,
+      duration: 2.05,
+      nextTuftAt: 0.12,
     };
+    this.fightCloud.start(cat.coat);
     this.audio.playCatFight();
     this.spawnFurTufts(cat.root.position, 5);
     this.pushBubble('Brownie', `THROWING PAWS WITH ${cat.id.toUpperCase()}!!`);
@@ -3809,7 +3998,7 @@ export class BrownieGameEngine {
     }
     if (prop.id === 'g_dog_bone') {
       this.guardDog.pissOff(7.0);
-      this.audio.playDogBark(true);
+      this.audio.playDogBark(true, 0.72);
       this.pushBubble('Kaalu', 'WOOF!! STAY AWAY FROM MY BONE!!');
       return;
     }
@@ -4112,13 +4301,18 @@ export class BrownieGameEngine {
   }
 
   private pushBubble(speaker: SpeechBubble['speaker'], text: string) {
+    const existing = this.bubbles.find((b) => b.speaker === speaker && b.text === text);
+    if (existing) {
+      existing.ttl = 2.5;
+      return;
+    }
     this.bubbles.unshift({
       id: `${Date.now()}_${Math.random()}`,
       speaker,
       text,
-      ttl: 3.8,
+      ttl: 2.5,
     });
-    if (this.bubbles.length > 3) this.bubbles.length = 3;
+    if (this.bubbles.length > 2) this.bubbles.length = 2;
   }
 
   private computeInteractPrompt(): string | null {
@@ -4319,12 +4513,15 @@ export class BrownieGameEngine {
     this.furTuftMats.forEach((m) => m.dispose());
     this.bloodDropGeo.dispose();
     this.bloodDropMat.dispose();
+    this.waterDropGeo.dispose();
+    this.waterDropMat.dispose();
     this.bloodSplatterTex.dispose();
     this.bloodDecalGeo.dispose();
     this.bloodDecalMat.dispose();
     this.bloodPawMat.dispose();
     this.pawGeo.dispose();
     this.pawMat.dispose();
+    this.fightCloud.dispose();
 
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {

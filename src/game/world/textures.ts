@@ -43,6 +43,8 @@ function finalizeBumpTexture(
 export interface ApartmentTextures {
   porcelainTile: THREE.CanvasTexture;
   porcelainBump: THREE.CanvasTexture;
+  porcelainRoughness: THREE.CanvasTexture;
+  plasterBump: THREE.CanvasTexture;
   balconyTile: THREE.CanvasTexture;
   bathroomTile: THREE.CanvasTexture;
   subwayTile: THREE.CanvasTexture;
@@ -94,22 +96,40 @@ export interface ApartmentTextures {
 export function createApartmentTextures(maxAnisotropy: number): ApartmentTextures {
   const aniso = Math.min(8, maxAnisotropy || 4);
 
-  // 1. Glossy cream porcelain floor tiles with subtle marble veining
+  // 1. Glossy cream porcelain floor tiles with realistic warm Calacatta marble veining & beveled grout
   const [tileC, tileCtx] = makeCanvas(512, 512);
-  tileCtx.fillStyle = '#ede7dc';
+  const tileGrad = tileCtx.createLinearGradient(0, 0, 512, 512);
+  tileGrad.addColorStop(0, '#f1ebe0');
+  tileGrad.addColorStop(0.5, '#eae3d6');
+  tileGrad.addColorStop(1, '#eee8dc');
+  tileCtx.fillStyle = tileGrad;
   tileCtx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 55; i++) {
-    tileCtx.strokeStyle = `rgba(196, 186, 170, ${0.14 + Math.random() * 0.16})`;
-    tileCtx.lineWidth = 1 + Math.random() * 2.2;
+  for (let i = 0; i < 65; i++) {
+    const warmVein = i % 3 === 0;
+    tileCtx.strokeStyle = warmVein
+      ? `rgba(182, 152, 118, ${0.12 + Math.random() * 0.14})`
+      : `rgba(170, 162, 150, ${0.14 + Math.random() * 0.16})`;
+    tileCtx.lineWidth = 0.8 + Math.random() * 2.1;
     tileCtx.beginPath();
     const x = Math.random() * 512;
     const y = Math.random() * 512;
     tileCtx.moveTo(x, y);
-    tileCtx.bezierCurveTo(x + 45, y - 22, x + 95, y + 28, x + 145, y + 6);
+    tileCtx.bezierCurveTo(
+      x + 38 + Math.random() * 22,
+      y - 26 + Math.random() * 14,
+      x + 88,
+      y + 24 + Math.random() * 18,
+      x + 150,
+      y + (Math.random() - 0.5) * 28,
+    );
     tileCtx.stroke();
   }
-  tileCtx.strokeStyle = 'rgba(162, 152, 138, 0.58)';
-  tileCtx.lineWidth = 3;
+  // Subtle micro-bevel highlight + crisp grout joint
+  tileCtx.strokeStyle = 'rgba(255, 252, 246, 0.5)';
+  tileCtx.lineWidth = 4;
+  tileCtx.strokeRect(4, 4, 504, 504);
+  tileCtx.strokeStyle = 'rgba(150, 140, 126, 0.65)';
+  tileCtx.lineWidth = 3.5;
   tileCtx.strokeRect(1.5, 1.5, 509, 509);
   const porcelainTile = finalizeColorTexture(tileC, 8, 8, aniso);
 
@@ -199,21 +219,32 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   }
   const tealPlaster = finalizeColorTexture(tealC, 2, 2, aniso);
 
-  // 7. Rich dark walnut wood grain
+  // 7. Rich dark walnut wood grain with warm cathedral figure & knots
   const [walC, walCtx] = makeCanvas(256, 256);
-  walCtx.fillStyle = '#392418';
+  const walG = walCtx.createLinearGradient(0, 0, 256, 0);
+  walG.addColorStop(0, '#362115');
+  walG.addColorStop(0.5, '#432a1c');
+  walG.addColorStop(1, '#342014');
+  walCtx.fillStyle = walG;
   walCtx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 3) {
-    walCtx.fillStyle = y % 6 === 0 ? 'rgba(18, 10, 6, 0.38)' : 'rgba(88, 56, 36, 0.24)';
-    walCtx.fillRect(0, y, 256, 2);
+  for (let y = 0; y < 256; y += 2) {
+    walCtx.fillStyle = y % 4 === 0 ? 'rgba(16, 9, 5, 0.36)' : 'rgba(96, 62, 38, 0.22)';
+    walCtx.fillRect(0, y, 256, 1.5);
   }
-  for (let i = 0; i < 18; i++) {
-    walCtx.strokeStyle = 'rgba(20, 10, 5, 0.22)';
-    walCtx.lineWidth = 1.5;
+  for (let i = 0; i < 24; i++) {
+    walCtx.strokeStyle = i % 2 === 0 ? 'rgba(18, 9, 4, 0.28)' : 'rgba(112, 74, 46, 0.18)';
+    walCtx.lineWidth = 1.4;
     walCtx.beginPath();
     const y = Math.random() * 256;
     walCtx.moveTo(0, y);
-    walCtx.bezierCurveTo(85, y + 8, 170, y - 8, 256, y);
+    walCtx.bezierCurveTo(85, y + 10, 170, y - 10, 256, y);
+    walCtx.stroke();
+  }
+  for (let k = 0; k < 2; k++) {
+    walCtx.strokeStyle = 'rgba(18, 9, 4, 0.32)';
+    walCtx.lineWidth = 1.2;
+    walCtx.beginPath();
+    walCtx.ellipse(70 + k * 116, 64 + k * 124, 18, 6, 0.08, 0, Math.PI * 2);
     walCtx.stroke();
   }
   const walnutWood = finalizeColorTexture(walC, 1, 1, aniso);
@@ -523,56 +554,77 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   glowHalo.wrapS = THREE.ClampToEdgeWrapping;
   glowHalo.wrapT = THREE.ClampToEdgeWrapping;
 
-  // 20. Nighttime city building lit architectural facade grid
+  // 20. Nighttime city building lit architectural facade grid (varied apartment interiors + mullions)
   const [cityC, cityCtx] = makeCanvas(256, 512);
   const cityGrad = cityCtx.createLinearGradient(0, 0, 0, 512);
-  cityGrad.addColorStop(0, '#10182b');
-  cityGrad.addColorStop(1, '#090d18');
+  cityGrad.addColorStop(0, '#131d33');
+  cityGrad.addColorStop(0.6, '#0d1424');
+  cityGrad.addColorStop(1, '#080c16');
   cityCtx.fillStyle = cityGrad;
   cityCtx.fillRect(0, 0, 256, 512);
   for (let y = 14; y < 498; y += 26) {
-    // Concrete floor slab band
-    cityCtx.fillStyle = 'rgba(28, 36, 54, 0.72)';
-    cityCtx.fillRect(0, y + 17, 256, 4);
-    for (let x = 14; x < 240; x += 28) {
+    // Concrete floor slab ledge & shadow strip
+    cityCtx.fillStyle = 'rgba(36, 46, 68, 0.78)';
+    cityCtx.fillRect(0, y + 16, 256, 3);
+    cityCtx.fillStyle = 'rgba(6, 8, 14, 0.65)';
+    cityCtx.fillRect(0, y + 19, 256, 2);
+    for (let x = 12; x < 242; x += 28) {
       const r = Math.random();
-      if (r > 0.44) {
+      if (r > 0.40) {
         const tint =
-          r > 0.84
-            ? 'rgba(155, 215, 255, 0.68)'
-            : r > 0.62
-              ? 'rgba(255, 214, 142, 0.88)'
-              : 'rgba(244, 178, 92, 0.62)';
+          r > 0.87
+            ? 'rgba(155, 218, 255, 0.76)'
+            : r > 0.68
+              ? 'rgba(255, 218, 146, 0.92)'
+              : r > 0.52
+                ? 'rgba(248, 172, 82, 0.74)'
+                : 'rgba(255, 198, 132, 0.42)';
         cityCtx.fillStyle = tint;
-        cityCtx.fillRect(x, y, 16, 14);
+        cityCtx.fillRect(x, y, 18, 14);
+        // Curtain half-draw silhouette or balcony rail bar
+        if (r > 0.56 && r < 0.78) {
+          cityCtx.fillStyle = 'rgba(18, 22, 32, 0.45)';
+          cityCtx.fillRect(x, y, 6, 14);
+        }
         // Subtle window mullion bar
-        cityCtx.fillStyle = 'rgba(12, 16, 26, 0.45)';
-        cityCtx.fillRect(x + 7, y, 2, 14);
+        cityCtx.fillStyle = 'rgba(10, 14, 24, 0.52)';
+        cityCtx.fillRect(x + 8, y, 2, 14);
       } else {
-        cityCtx.fillStyle = 'rgba(22, 30, 48, 0.92)';
-        cityCtx.fillRect(x, y, 16, 14);
+        cityCtx.fillStyle = 'rgba(20, 28, 44, 0.94)';
+        cityCtx.fillRect(x, y, 18, 14);
       }
     }
   }
   const cityWindowGrid = finalizeColorTexture(cityC, 1, 2, aniso);
 
-  // 20b. Procedural Mumbai Twilight & Starry Midnight Sky Dome
+  // 20b. Procedural Mumbai Twilight & Starry Midnight Sky Dome with horizon city haze & moonlit clouds
   const [skyC, skyCtx] = makeCanvas(512, 256);
   const nightSkyG = skyCtx.createLinearGradient(0, 0, 0, 256);
-  nightSkyG.addColorStop(0.0, '#070a17');
-  nightSkyG.addColorStop(0.32, '#10152b');
-  nightSkyG.addColorStop(0.47, '#221c36');
-  nightSkyG.addColorStop(0.55, '#3b242c');
-  nightSkyG.addColorStop(0.64, '#1b1318');
-  nightSkyG.addColorStop(1.0, '#0d0908');
+  nightSkyG.addColorStop(0.0, '#050814');
+  nightSkyG.addColorStop(0.28, '#0e142a');
+  nightSkyG.addColorStop(0.44, '#241e3a');
+  nightSkyG.addColorStop(0.52, '#492c34');
+  nightSkyG.addColorStop(0.57, '#5a352c');
+  nightSkyG.addColorStop(0.65, '#1f161b');
+  nightSkyG.addColorStop(1.0, '#0b0807');
   skyCtx.fillStyle = nightSkyG;
   skyCtx.fillRect(0, 0, 512, 256);
-  for (let i = 0; i < 160; i++) {
+  // Subtle wispy twilight clouds along upper sky
+  for (let c = 0; c < 14; c++) {
+    const cx = (c * 43) % 512;
+    const cy = 68 + (c % 5) * 14;
+    const cGrad = skyCtx.createRadialGradient(cx, cy, 4, cx, cy, 52);
+    cGrad.addColorStop(0, 'rgba(115, 92, 130, 0.14)');
+    cGrad.addColorStop(1, 'rgba(30, 24, 48, 0)');
+    skyCtx.fillStyle = cGrad;
+    skyCtx.fillRect(cx - 56, cy - 18, 112, 36);
+  }
+  for (let i = 0; i < 210; i++) {
     const sx = Math.random() * 512;
-    const sy = Math.random() * 112;
-    const alpha = 0.25 + Math.random() * 0.65;
-    const size = Math.random() > 0.86 ? 1.8 : 1.0;
-    skyCtx.fillStyle = Math.random() > 0.8 ? `rgba(255, 232, 195, ${alpha})` : `rgba(218, 232, 255, ${alpha})`;
+    const sy = Math.random() * 116;
+    const alpha = 0.22 + Math.random() * 0.72;
+    const size = Math.random() > 0.85 ? 2.0 : 1.1;
+    skyCtx.fillStyle = Math.random() > 0.78 ? `rgba(255, 232, 195, ${alpha})` : `rgba(218, 234, 255, ${alpha})`;
     skyCtx.fillRect(sx, sy, size, size);
   }
   const nightSky = finalizeColorTexture(skyC, 1, 1, aniso);
@@ -642,14 +694,36 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   }
   const calicoFur = finalizeColorTexture(lcC, 1, 1, aniso);
 
-  // 21. Porcelain Tile Grout Bump Map (NoColorSpace)
+  // 21. Porcelain Tile Grout Bump Map & Specular Roughness Map (glossy marble faces + matte grout)
   const [pbC, pbCtx] = makeCanvas(256, 256);
-  pbCtx.fillStyle = '#e8e8e8';
+  pbCtx.fillStyle = '#ebebeb';
   pbCtx.fillRect(0, 0, 256, 256);
-  pbCtx.strokeStyle = '#383838';
+  pbCtx.strokeStyle = '#323232';
   pbCtx.lineWidth = 4;
   pbCtx.strokeRect(2, 2, 252, 252);
   const porcelainBump = finalizeBumpTexture(pbC, 8, 8, aniso);
+
+  const [prC, prCtx] = makeCanvas(256, 256);
+  prCtx.fillStyle = '#202020';
+  prCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 45; i++) {
+    prCtx.fillStyle = 'rgba(65, 65, 65, 0.14)';
+    prCtx.fillRect(Math.random() * 240, Math.random() * 240, 24, 14);
+  }
+  prCtx.strokeStyle = '#dcdcdc';
+  prCtx.lineWidth = 5;
+  prCtx.strokeRect(2, 2, 252, 252);
+  const porcelainRoughness = finalizeBumpTexture(prC, 8, 8, aniso);
+
+  // 21b. Interior Plaster Micro-Trowel Wall Bump Map
+  const [plBC, plBCtx] = makeCanvas(256, 256);
+  plBCtx.fillStyle = '#808080';
+  plBCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1600; i++) {
+    plBCtx.fillStyle = Math.random() > 0.5 ? '#969696' : '#6c6c6c';
+    plBCtx.fillRect(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 5, 2 + Math.random() * 3);
+  }
+  const plasterBump = finalizeBumpTexture(plBC, 4, 4, aniso);
 
   // 22. Walnut Wood Grain Bump Map
   const [wbC, wbCtx] = makeCanvas(256, 256);
@@ -789,19 +863,19 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   contactShadow.wrapS = THREE.ClampToEdgeWrapping;
   contactShadow.wrapT = THREE.ClampToEdgeWrapping;
 
-  // 30. Luxury Corridor Checkered Granite Tile (warm cream & dark charcoal with brass seam)
+  // 30. Luxury Corridor Checkered Granite Tile (warm cream & dark charcoal with speckled grain & brass inlay)
   const [corC, corCtx] = makeCanvas(256, 256);
-  corCtx.fillStyle = '#d4c9b8';
+  corCtx.fillStyle = '#d7ccbc';
   corCtx.fillRect(0, 0, 128, 128);
   corCtx.fillRect(128, 128, 128, 128);
-  corCtx.fillStyle = '#332f2e';
+  corCtx.fillStyle = '#2d2a29';
   corCtx.fillRect(128, 0, 128, 128);
   corCtx.fillRect(0, 128, 128, 128);
-  for (let i = 0; i < 60; i++) {
-    corCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
-    corCtx.fillRect(Math.random() * 252, Math.random() * 252, 6, 4);
+  for (let i = 0; i < 240; i++) {
+    corCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)';
+    corCtx.fillRect(Math.random() * 252, Math.random() * 252, 4, 3);
   }
-  corCtx.strokeStyle = 'rgba(185, 148, 92, 0.55)';
+  corCtx.strokeStyle = 'rgba(202, 162, 102, 0.7)';
   corCtx.lineWidth = 3;
   corCtx.strokeRect(1.5, 1.5, 253, 253);
   corCtx.beginPath();
@@ -1007,6 +1081,8 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
   return {
     porcelainTile,
     porcelainBump,
+    porcelainRoughness,
+    plasterBump,
     balconyTile,
     bathroomTile,
     subwayTile,
@@ -1055,6 +1131,8 @@ export function createApartmentTextures(maxAnisotropy: number): ApartmentTexture
     dispose: () => {
       porcelainTile.dispose();
       porcelainBump.dispose();
+      porcelainRoughness.dispose();
+      plasterBump.dispose();
       balconyTile.dispose();
       bathroomTile.dispose();
       subwayTile.dispose();

@@ -209,6 +209,19 @@ export interface BuiltApartment {
   catnipJarMesh: THREE.Group;
   tvScreenMat: THREE.MeshStandardMaterial;
   setRoomLightDimmed: (room: 'living' | 'kitchen' | 'study', dimmed: boolean) => void;
+  setSinkTapActive: (active: boolean) => void;
+  triggerDoorLatch: () => void;
+  triggerDoorbellFlash: (door: '401' | '402') => void;
+  triggerScratchVisual: (zoneId: 'scratch_post' | 'scratch_living_sofa' | 'scratch_402_sofa' | 'scratch_401_sofa') => void;
+  triggerDrinkRipple: (target: 'bowl' | 'milk' | 'sink') => void;
+  triggerGoldfishSplash: () => void;
+  triggerRemotePulse: () => void;
+  triggerLaserPenPulse: () => void;
+  triggerLaptopMashPulse: () => void;
+  triggerDeliveryBagRip: () => void;
+  triggerLaundryDrop: () => void;
+  triggerHoardSparkle: () => void;
+  resetInteractiveVisuals: () => void;
   swivelChair: {
     group: THREE.Group;
     seatTopY: number;
@@ -230,7 +243,7 @@ export interface BuiltApartment {
   getRoomNameAt: (x: number, z: number, y?: number) => string;
 }
 
-export function buildApartment(tex: ApartmentTextures): BuiltApartment {
+export function buildApartment(tex: ApartmentTextures, highResShadows = true): BuiltApartment {
   const group = new THREE.Group();
   const colliders: BoxCollider[] = [];
   const wallMeshes: WallMeshRecord[] = [];
@@ -301,31 +314,47 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   ];
 
   // Shared materials
-  const wallCreamMat = new THREE.MeshStandardMaterial({ color: 0xefe8dc, roughness: 0.9 });
-  const baseboardMat = new THREE.MeshStandardMaterial({ color: 0xe3dbd0, roughness: 0.72 });
-  const tealWallMat = new THREE.MeshStandardMaterial({ map: tex.tealPlaster, roughness: 0.86 });
-  const taupeWallMat = new THREE.MeshStandardMaterial({ color: 0x745f4f, roughness: 0.92 });
+  const wallCreamMat = new THREE.MeshStandardMaterial({
+    color: 0xefe8dc,
+    bumpMap: tex.plasterBump,
+    bumpScale: 0.004,
+    roughness: 0.9,
+  });
+  const baseboardMat = new THREE.MeshStandardMaterial({ color: 0xe3dbd0, roughness: 0.68 });
+  const tealWallMat = new THREE.MeshStandardMaterial({
+    map: tex.tealPlaster,
+    bumpMap: tex.plasterBump,
+    bumpScale: 0.004,
+    roughness: 0.86,
+  });
+  const taupeWallMat = new THREE.MeshStandardMaterial({
+    color: 0x745f4f,
+    bumpMap: tex.plasterBump,
+    bumpScale: 0.004,
+    roughness: 0.92,
+  });
   const walnutMat = new THREE.MeshStandardMaterial({
     map: tex.walnutWood,
     bumpMap: tex.walnutBump,
-    bumpScale: 0.008,
-    roughness: 0.42,
-    metalness: 0.04,
-    envMapIntensity: 0.88,
+    bumpScale: 0.009,
+    roughness: 0.38,
+    metalness: 0.05,
+    envMapIntensity: 0.95,
   });
   const blackGraniteMat = new THREE.MeshStandardMaterial({
     color: 0x181a20,
-    roughness: 0.18,
-    metalness: 0.18,
-    envMapIntensity: 1.25,
+    roughness: 0.16,
+    metalness: 0.2,
+    envMapIntensity: 1.35,
   });
   const porcelainFloorMat = new THREE.MeshStandardMaterial({
     map: tex.porcelainTile,
     bumpMap: tex.porcelainBump,
     bumpScale: 0.009,
-    roughness: 0.14,
+    roughnessMap: tex.porcelainRoughness,
+    roughness: 0.9,
     metalness: 0.08,
-    envMapIntensity: 1.28,
+    envMapIntensity: 1.45,
   });
   const balconyFloorMat = new THREE.MeshStandardMaterial({ map: tex.balconyTile, roughness: 0.68 });
   const bathTileMat = new THREE.MeshStandardMaterial({ map: tex.bathroomTile, roughness: 0.34, envMapIntensity: 1.05 });
@@ -419,13 +448,18 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
       maxY: baseY + height,
     });
 
-    // Subtle floor baseboard trim for full-height walls
+    // Subtle floor baseboard & ceiling crown trim for full-height walls
     if (baseY === 0 && height >= 2.5) {
       const skirt = new THREE.Mesh(new THREE.BoxGeometry(len, 0.085, thickness + 0.016), baseboardMat);
       skirt.position.set((x1 + x2) / 2, 0.0425, (z1 + z2) / 2);
       skirt.rotation.y = mesh.rotation.y;
       skirt.receiveShadow = true;
       group.add(skirt);
+
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(len, 0.065, thickness + 0.022), baseboardMat);
+      crown.position.set((x1 + x2) / 2, 3.065, (z1 + z2) / 2);
+      crown.rotation.y = mesh.rotation.y;
+      group.add(crown);
     }
 
     if (collide) {
@@ -517,12 +551,16 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     board.rotation.y = rotY;
     const plate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.018), whiteTrimMat);
     board.add(plate);
+    const switches: THREE.Mesh[] = [];
     for (let i = -2; i <= 2; i++) {
       const sw = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.035, 0.022), ceramicWhiteMat);
       sw.position.set(i * 0.03, 0, 0.004);
+      sw.rotation.x = 0.28;
       board.add(sw);
+      switches.push(sw);
     }
     group.add(board);
+    return switches;
   };
 
   const addCeilingFan = (x: number, z: number) => {
@@ -721,6 +759,57 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   addCeilingFan(-0.4, -9.0);
   addCeilingFan(4.0, -10.3);
 
+  // Recessed warm ceiling downlight pucks across 4B & Corridor (per-room materials so room switches visibly toggle ceiling pucks!)
+  const dlPositions: Array<{ x: number; z: number; room: 'living' | 'kitchen' | 'study' | 'other' }> = [
+    { x: -1.6, z: -1.2, room: 'living' },
+    { x: 1.6, z: -1.2, room: 'living' },
+    { x: -1.6, z: 1.4, room: 'living' },
+    { x: 1.6, z: 1.4, room: 'living' },
+    { x: 1.4, z: -3.6, room: 'kitchen' },
+    { x: 3.8, z: -3.8, room: 'kitchen' },
+    { x: -1.2, z: -8.2, room: 'living' },
+    { x: 0.6, z: -10.0, room: 'living' },
+    { x: 2.8, z: -10.6, room: 'study' },
+    { x: 5.0, z: -9.8, room: 'study' },
+    { x: -4.6, z: 0.6, room: 'other' },
+    { x: -7.2, z: 0.6, room: 'other' },
+  ];
+  const dlTrimParts: THREE.BufferGeometry[] = [];
+  const dlGlowByRoom: Record<'living' | 'kitchen' | 'study' | 'other', THREE.BufferGeometry[]> = {
+    living: [],
+    kitchen: [],
+    study: [],
+    other: [],
+  };
+  for (const dl of dlPositions) {
+    const ring = new THREE.CylinderGeometry(0.095, 0.095, 0.018, 12);
+    ring.translate(dl.x, 3.091, dl.z);
+    dlTrimParts.push(ring);
+    const disc = new THREE.CylinderGeometry(0.072, 0.072, 0.022, 10);
+    disc.translate(dl.x, 3.088, dl.z);
+    dlGlowByRoom[dl.room].push(disc);
+  }
+  const mergedDlTrim = mergeGeometries(dlTrimParts, false);
+  for (const g of dlTrimParts) g.dispose();
+  if (mergedDlTrim) group.add(new THREE.Mesh(mergedDlTrim, whiteTrimMat));
+
+  const dlLivingMat = new THREE.MeshBasicMaterial({ color: 0xffdf9e });
+  const dlKitchenMat = new THREE.MeshBasicMaterial({ color: 0xffdf9e });
+  const dlStudyMat = new THREE.MeshBasicMaterial({ color: 0xffdf9e });
+  const dlOtherMat = new THREE.MeshBasicMaterial({ color: 0xffdf9e });
+  const dlMatMap = {
+    living: dlLivingMat,
+    kitchen: dlKitchenMat,
+    study: dlStudyMat,
+    other: dlOtherMat,
+  };
+  (['living', 'kitchen', 'study', 'other'] as const).forEach((roomKey) => {
+    const parts = dlGlowByRoom[roomKey];
+    const merged = mergeGeometries(parts, false);
+    for (const g of parts) g.dispose();
+    if (merged) group.add(new THREE.Mesh(merged, dlMatMap[roomKey]));
+  });
+
   // ==========================================================
   // 2. ARCHITECTURAL WALLS, DOORWAYS & FRAMES
   // ==========================================================
@@ -744,10 +833,13 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   frontDoorMesh.position.set(0, 1.09, -0.49);
   frontDoorMesh.castShadow = true;
   frontDoorPivot.add(frontDoorMesh);
-  // Door latch + peephole + over-ear headphones
-  const doorLatch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.12), chromeMat);
-  doorLatch.position.set(0.03, 1.04, -0.84);
-  frontDoorPivot.add(doorLatch);
+  // Door latch lever + peephole + over-ear headphones
+  const frontDoorLatchPivot = new THREE.Group();
+  frontDoorLatchPivot.position.set(0.03, 1.04, -0.89);
+  const doorLatch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.045, 0.12), chromeMat);
+  doorLatch.position.set(0, 0, 0.05);
+  frontDoorLatchPivot.add(doorLatch);
+  frontDoorPivot.add(frontDoorLatchPivot);
   const hpBand = new THREE.Mesh(
     new THREE.TorusGeometry(0.08, 0.013, 8, 16, Math.PI),
     new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: 0.35 }),
@@ -904,22 +996,22 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   addWall(4.2, -5.9, 6.4, -5.9, H, T, bathTileMat);
 
   // Interactive Wall Switchboards
-  addSwitchboard(-1.85, 1.25, -2.72, 0);
-  addSwitchboard(2.25, 1.48, 2.72, Math.PI);
+  const livingSwitches = addSwitchboard(-1.85, 1.25, -2.72, 0);
+  const livingSwitchesSouth = addSwitchboard(2.25, 1.48, 2.72, Math.PI);
   interactiveZones.push({
     id: 'switch_living',
     label: 'Flicker Living Room Lights',
     pos: new THREE.Vector3(-1.85, 0.25, -2.55),
     radius: 0.9,
   });
-  addSwitchboard(1.55, 1.25, -5.72, 0);
+  const kitchenSwitches = addSwitchboard(1.55, 1.25, -5.72, 0);
   interactiveZones.push({
     id: 'switch_kitchen',
     label: 'Flicker Kitchen Lights',
     pos: new THREE.Vector3(1.55, 0.25, -5.5),
     radius: 0.9,
   });
-  addSwitchboard(2.05, 1.22, -9.2, Math.PI / 2);
+  const studySwitches = addSwitchboard(2.05, 1.22, -9.2, Math.PI / 2);
   interactiveZones.push({
     id: 'switch_study',
     label: 'Flicker Study Lights',
@@ -927,6 +1019,11 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     radius: 0.9,
   });
   addSwitchboard(5.85, 1.22, -8.28, Math.PI);
+  const roomSwitchMeshes: Record<'living' | 'kitchen' | 'study', THREE.Mesh[]> = {
+    living: [...livingSwitches, ...livingSwitchesSouth],
+    kitchen: kitchenSwitches,
+    study: studySwitches,
+  };
 
   // ==========================================================
   // 3. DETAILED LIVING ROOM FURNITURE & PROPS
@@ -989,15 +1086,16 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   const keyboardPad = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.004, 0.12), blackGraniteMat);
   keyboardPad.position.set(laptopPos.x, laptopPos.y + 0.01, laptopPos.z - 0.03);
   group.add(keyboardPad);
+  const laptopScreenMat = new THREE.MeshStandardMaterial({
+    map: tex.laptopScreen,
+    emissive: 0x3b82f6,
+    emissiveMap: tex.laptopScreen,
+    emissiveIntensity: 0.9,
+    roughness: 0.18,
+  });
   const laptopScreen = new THREE.Mesh(
     new THREE.BoxGeometry(0.34, 0.23, 0.012),
-    new THREE.MeshStandardMaterial({
-      map: tex.laptopScreen,
-      emissive: 0x3b82f6,
-      emissiveMap: tex.laptopScreen,
-      emissiveIntensity: 0.9,
-      roughness: 0.18,
-    }),
+    laptopScreenMat,
   );
   laptopScreen.position.set(laptopPos.x, laptopPos.y + 0.12, laptopPos.z - 0.115);
   laptopScreen.rotation.x = -0.22;
@@ -1139,6 +1237,20 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   bowlWater.rotation.x = -Math.PI / 2;
   bowlWater.position.set(-1.36, 0.056, -1.52);
   group.add(bowlWater);
+  const bowlRippleRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.025, 0.04, 16),
+    new THREE.MeshBasicMaterial({
+      color: 0xe0f7ff,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  bowlRippleRing.rotation.x = -Math.PI / 2;
+  bowlRippleRing.position.set(-1.36, 0.06, -1.52);
+  bowlRippleRing.visible = false;
+  group.add(bowlRippleRing);
   interactiveZones.push({
     id: 'drink_water_bowl',
     label: 'Lap Water from Bowl',
@@ -1159,12 +1271,15 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   const scratchTop = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 14), mustardMat);
   scratchTop.position.set(0.82, 0.65, -2.35);
   group.add(scratchTop);
+  const pomPivot = new THREE.Group();
+  pomPivot.position.set(0.71, 0.64, -2.35);
   const pomString = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.16, 4), ceramicWhiteMat);
-  pomString.position.set(0.71, 0.56, -2.35);
-  group.add(pomString);
+  pomString.position.set(0, -0.08, 0);
+  pomPivot.add(pomString);
   const pomBall = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), coralPillowMat);
-  pomBall.position.set(0.71, 0.47, -2.35);
-  group.add(pomBall);
+  pomBall.position.set(0, -0.17, 0);
+  pomPivot.add(pomBall);
+  group.add(pomPivot);
   platforms.push({
     id: 'sisal_post_top',
     label: 'Scratching Post Perch',
@@ -1186,6 +1301,30 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     pos: new THREE.Vector3(0.55, 0.22, -2.02),
     radius: 0.8,
   });
+
+  // Visible 3D Claw Scratch Marks revealed as Brownie claws the post & neighbor/living sofas
+  const clawSlashGeo = new THREE.BoxGeometry(0.008, 0.12, 0.012);
+  const clawSlashMat = new THREE.MeshStandardMaterial({ color: 0x261d17, roughness: 0.94 });
+  const createClawMarkSet = (x: number, y: number, z: number, rotY = 0) => {
+    const cg = new THREE.Group();
+    cg.position.set(x, y, z);
+    cg.rotation.y = rotY;
+    for (let i = 0; i < 3; i++) {
+      const slash = new THREE.Mesh(clawSlashGeo, clawSlashMat);
+      slash.position.set(0, (i - 1) * 0.025, (i - 1) * 0.034);
+      slash.rotation.x = 0.24;
+      slash.visible = false;
+      cg.add(slash);
+    }
+    group.add(cg);
+    return cg;
+  };
+  const clawMarkGroups: Record<'scratch_post' | 'scratch_living_sofa' | 'scratch_402_sofa' | 'scratch_401_sofa', THREE.Group> = {
+    scratch_post: createClawMarkSet(0.82, 0.34, -2.29, Math.PI / 2),
+    scratch_living_sofa: createClawMarkSet(0.575, 0.26, -1.96, 0),
+    scratch_402_sofa: createClawMarkSet(-3.825, 0.26, 5.62, 0),
+    scratch_401_sofa: createClawMarkSet(-4.215, 0.26, -4.32, 0),
+  };
 
   // Tall Alocasia Plant in Carved Wood-Stump Pot
   addPlant(1.18, 0, -2.3, 1.38, false, true);
@@ -1311,6 +1450,35 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   // White Xbox/console box & white bowl inside TV shelf
   addBox(-0.32, 0.29, 2.46, 0.28, 0.06, 0.24, ceramicWhiteMat);
   addBox(-0.32, 0.12, 2.46, 0.14, 0.08, 0.14, ceramicWhiteMat);
+
+  // Architectural Fluted Walnut Slat Feature Backing + Soft TV Bias-Backlight Halo
+  const slatParts: THREE.BufferGeometry[] = [];
+  for (let sx = -0.78; sx <= 1.08; sx += 0.075) {
+    const slat = new THREE.BoxGeometry(0.032, 2.38, 0.024);
+    slat.translate(sx, 1.32, 2.715);
+    slatParts.push(slat);
+  }
+  const mergedSlats = mergeGeometries(slatParts, false);
+  for (const g of slatParts) g.dispose();
+  if (mergedSlats) {
+    const slatMesh = new THREE.Mesh(mergedSlats, walnutMat);
+    slatMesh.receiveShadow = true;
+    group.add(slatMesh);
+  }
+  const tvBiasGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.15, 1.45),
+    new THREE.MeshBasicMaterial({
+      map: tex.glowHalo,
+      color: 0xffa84c,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  tvBiasGlow.position.set(0.15, 0.9, 2.66);
+  tvBiasGlow.rotation.y = Math.PI;
+  group.add(tvBiasGlow);
 
   // Flat Screen TV + Y-feet + Cat TV Material + Laser Pointer Toy
   const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.88, 0.04), blackGraniteMat);
@@ -1535,11 +1703,16 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     cGroup.position.set(x, 0, z);
     cGroup.rotation.y = rotY;
 
-    // White curtain rod & silver finial rings
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, width + 0.2, 8), whiteTrimMat);
+    // Curtain rod, brass finials & curtain rings
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, width + 0.24, 8), whiteTrimMat);
     rod.rotation.z = Math.PI / 2;
     rod.position.y = 2.58;
     cGroup.add(rod);
+    for (const endX of [-width / 2 - 0.13, width / 2 + 0.13]) {
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), goldMat);
+      finial.position.set(endX, 2.58, 0);
+      cGroup.add(finial);
+    }
 
     const folds = 7;
     const foldW = width / folds;
@@ -1709,15 +1882,45 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     [18, -11, 3.5, 18, 3.5],
   ];
   const eastTowerParts: THREE.BufferGeometry[] = [];
+  const eastCapParts: THREE.BufferGeometry[] = [];
+  const eastBeaconParts: THREE.BufferGeometry[] = [];
   for (const [tx, tz, tw, th, td] of towerSpecs) {
     const box = new THREE.BoxGeometry(tw, th, td);
     box.translate(tx, th / 2 - 4, tz);
     eastTowerParts.push(box);
+
+    const roofTop = th - 4;
+    const parapet = new THREE.BoxGeometry(tw + 0.2, 0.42, td + 0.2);
+    parapet.translate(tx, roofTop + 0.2, tz);
+    eastCapParts.push(parapet);
+
+    const pent = new THREE.BoxGeometry(tw * 0.48, 1.35, td * 0.48);
+    pent.translate(tx, roofTop + 1.05, tz);
+    eastCapParts.push(pent);
+
+    if (th >= 18) {
+      const mast = new THREE.CylinderGeometry(0.04, 0.06, 2.4, 6);
+      mast.translate(tx, roofTop + 2.8, tz);
+      eastCapParts.push(mast);
+      const beacon = new THREE.SphereGeometry(0.18, 8, 6);
+      beacon.translate(tx, roofTop + 4.05, tz);
+      eastBeaconParts.push(beacon);
+    }
   }
   const mergedEastTowers = mergeGeometries(eastTowerParts, false);
+  const mergedEastCaps = mergeGeometries(eastCapParts, false);
+  const mergedEastBeacons = mergeGeometries(eastBeaconParts, false);
   for (const part of eastTowerParts) part.dispose();
+  for (const part of eastCapParts) part.dispose();
+  for (const part of eastBeaconParts) part.dispose();
   if (mergedEastTowers) {
     group.add(new THREE.Mesh(mergedEastTowers, cityMat));
+  }
+  if (mergedEastCaps) {
+    group.add(new THREE.Mesh(mergedEastCaps, new THREE.MeshStandardMaterial({ color: 0x1b2232, roughness: 0.78 })));
+  }
+  if (mergedEastBeacons) {
+    group.add(new THREE.Mesh(mergedEastBeacons, new THREE.MeshBasicMaterial({ color: 0xff3b30, fog: false })));
   }
 
   // ==========================================================
@@ -1778,9 +1981,10 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   const bell401Plate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.02), whiteTrimMat);
   bell401Plate.position.set(-3.86, 1.18, -2.51);
   group.add(bell401Plate);
+  const bell401Mat = new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff8800, emissiveIntensity: 1.9 });
   const bell401Btn = new THREE.Mesh(
     new THREE.SphereGeometry(0.02, 8, 8),
-    new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff8800, emissiveIntensity: 1.9 }),
+    bell401Mat,
   );
   bell401Btn.position.set(-3.86, 1.18, -2.49);
   group.add(bell401Btn);
@@ -1827,6 +2031,27 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   deliveryBagGroup.add(bagStripe);
   deliveryBagGroup.visible = false;
   group.add(deliveryBagGroup);
+
+  // Ripped/Torn Blinkit Bag scraps left on the corridor floor after Brownie raids the delivery!
+  const deliveryBagTornGroup = new THREE.Group();
+  deliveryBagTornGroup.position.set(-4.02, 0, 1.55);
+  const tornYellowMat = new THREE.MeshStandardMaterial({ color: 0xf7cb15, roughness: 0.82 });
+  const tornGreenMat = new THREE.MeshStandardMaterial({ color: 0x16803c, roughness: 0.78 });
+  const tornFlatBase = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.26), tornYellowMat);
+  tornFlatBase.position.set(0, 0.018, 0);
+  tornFlatBase.rotation.y = 0.35;
+  deliveryBagTornGroup.add(tornFlatBase);
+  for (let i = 0; i < 4; i++) {
+    const scrap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.012, 0.09),
+      i % 2 === 0 ? tornYellowMat : tornGreenMat,
+    );
+    scrap.position.set((i - 1.5) * 0.12, 0.012, (i % 2 === 0 ? 1 : -1) * 0.14);
+    scrap.rotation.set(0.08, i * 0.9, 0.06);
+    deliveryBagTornGroup.add(scrap);
+  }
+  deliveryBagTornGroup.visible = false;
+  group.add(deliveryBagTornGroup);
   interactiveZones.push({
     id: 'steal_delivery',
     label: 'Rip Blinkit Bag & Steal Milk Packet!',
@@ -2345,7 +2570,15 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
       terracottaMat,
     },
   });
-  const { carHazardLights, trafficCars } = groundFloor;
+  const {
+    carHazardLights,
+    sedanRoot,
+    carAlarmRing,
+    carHeadlightMat,
+    milkLiquid,
+    milkRippleRing,
+    trafficCars,
+  } = groundFloor;
 
   // Warm Terrace Overhead Café String Lights
   const terraceWireCurve = new THREE.CatmullRomCurve3([
@@ -2484,31 +2717,46 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     collide: true,
     platformLabel: '402 Goldfish Pedestal',
   });
+  const goldfishBowlGroup = new THREE.Group();
+  goldfishBowlGroup.position.set(-7.75, 0.88, 5.2);
   const bowlGlass = new THREE.Mesh(
     new THREE.SphereGeometry(0.19, 16, 14),
     new THREE.MeshStandardMaterial({ color: 0xaee6ff, transparent: true, opacity: 0.36, roughness: 0.08 }),
   );
   bowlGlass.scale.set(1.0, 0.85, 1.0);
-  bowlGlass.position.set(-7.75, 0.88, 5.2);
-  group.add(bowlGlass);
+  goldfishBowlGroup.add(bowlGlass);
   const bowlPebble = new THREE.Mesh(
     new THREE.CylinderGeometry(0.11, 0.08, 0.025, 12),
     new THREE.MeshStandardMaterial({ color: 0x3f474e, roughness: 0.9 }),
   );
-  bowlPebble.position.set(-7.75, 0.745, 5.2);
-  group.add(bowlPebble);
+  bowlPebble.position.set(0, -0.135, 0);
+  goldfishBowlGroup.add(bowlPebble);
   const bowlPlant = new THREE.Mesh(
     new THREE.ConeGeometry(0.028, 0.12, 6),
     new THREE.MeshStandardMaterial({ color: 0x2f7d4b, roughness: 0.7 }),
   );
-  bowlPlant.position.set(-7.78, 0.81, 5.18);
-  group.add(bowlPlant);
+  bowlPlant.position.set(-0.03, -0.07, -0.02);
+  goldfishBowlGroup.add(bowlPlant);
   const goldfishPivot = new THREE.Group();
-  goldfishPivot.position.set(-7.75, 0.88, 5.2);
   const goldfishBody = buildGoldfishActor();
   goldfishBody.position.set(0.08, 0, 0);
   goldfishPivot.add(goldfishBody);
-  group.add(goldfishPivot);
+  goldfishBowlGroup.add(goldfishPivot);
+  const goldfishRippleRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.04, 0.065, 16),
+    new THREE.MeshBasicMaterial({
+      color: 0xe0f7ff,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  goldfishRippleRing.rotation.x = -Math.PI / 2;
+  goldfishRippleRing.position.set(0, 0.095, 0);
+  goldfishRippleRing.visible = false;
+  goldfishBowlGroup.add(goldfishRippleRing);
+  group.add(goldfishBowlGroup);
   interactiveZones.push({
     id: 'neighbor_goldfish',
     label: 'Paw & Splash 402 Goldfish Bowl!',
@@ -2814,9 +3062,18 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   // 5. DETAILED KITCHEN & UTILITY NOOK (Zero Trash!)
   // ==========================================================
   const coralCabinetMat = new THREE.MeshStandardMaterial({ color: 0xd95950, roughness: 0.42 });
-  // Subway tile backsplash + black diamond mosaic accent wall
+  // Subway tile backsplash + black diamond mosaic accent wall + overhead cabinets & LED task strip
   addBox(0.08, 1.55, -4.3, 0.02, 1.35, 2.8, subwayTileMat);
   addBox(0.45, 1.55, -5.72, 0.75, 1.35, 0.02, mosaicTileMat);
+  addBox(0.24, 2.38, -4.35, 0.34, 0.56, 2.45, ceramicWhiteMat);
+  addBox(0.42, 2.38, -4.35, 0.02, 0.52, 0.02, blackGraniteMat);
+  const underCabLedMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 });
+  const underCabLed = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, 0.015, 2.32),
+    underCabLedMat,
+  );
+  underCabLed.position.set(0.22, 2.09, -4.35);
+  group.add(underCabLed);
 
   // Kitchen Counter Base (Coral & Cream drawers with silver pull bars!) + Black Granite Top
   addBox(0.42, 0.41, -4.3, 0.66, 0.82, 2.8, coralCabinetMat, { collide: true });
@@ -2990,6 +3247,9 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   const basinTap = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.18, 8), chromeMat);
   basinTap.position.set(1.94, 0.91, -6.32);
   group.add(basinTap);
+  const sinkTapLever = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.014, 0.014), chromeMat);
+  sinkTapLever.position.set(1.94, 0.99, -6.28);
+  group.add(sinkTapLever);
   const sinkWaterStream = new THREE.Mesh(
     new THREE.CylinderGeometry(0.008, 0.012, 0.14, 8),
     new THREE.MeshBasicMaterial({ color: 0x99e6ff, transparent: true, opacity: 0.72 }),
@@ -2997,6 +3257,28 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   sinkWaterStream.position.set(2.01, 0.9, -6.32);
   sinkWaterStream.visible = false;
   group.add(sinkWaterStream);
+  const sinkBasinWater = new THREE.Mesh(
+    new THREE.CircleGeometry(0.155, 16),
+    new THREE.MeshStandardMaterial({ color: 0x7fd4f5, transparent: true, opacity: 0.65, roughness: 0.08 }),
+  );
+  sinkBasinWater.rotation.x = -Math.PI / 2;
+  sinkBasinWater.position.set(2.14, 0.855, -6.32);
+  sinkBasinWater.visible = false;
+  group.add(sinkBasinWater);
+  const sinkRippleRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.028, 0.044, 16),
+    new THREE.MeshBasicMaterial({
+      color: 0xe8f9ff,
+      transparent: true,
+      opacity: 0.82,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  sinkRippleRing.rotation.x = -Math.PI / 2;
+  sinkRippleRing.position.set(2.14, 0.888, -6.32);
+  sinkRippleRing.visible = false;
+  group.add(sinkRippleRing);
   interactiveZones.push({
     id: 'sink_tap',
     label: 'Turn On Sink Tap & Splash Water',
@@ -3061,6 +3343,20 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   hoardMatMesh.rotation.x = -Math.PI / 2;
   hoardMatMesh.position.set(0.18, 0.012, -9.55);
   group.add(hoardMatMesh);
+  const hoardSparkleRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.26, 0.33, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  hoardSparkleRing.rotation.x = -Math.PI / 2;
+  hoardSparkleRing.position.set(0.18, 0.016, -9.55);
+  hoardSparkleRing.visible = false;
+  group.add(hoardSparkleRing);
   interactiveZones.push({
     id: 'secret_hoard',
     label: 'Secret Binzie Treasure Hoard Stash',
@@ -3386,12 +3682,13 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   const hemi = new THREE.HemisphereLight(0xbcd0f4, 0x3b2414, 0.32);
   group.add(hemi);
 
-  // Soft warm golden rim spill (1024px directional shadow caster dynamically centered on Brownie!)
+  // Soft warm golden rim spill (2048px directional shadow caster dynamically centered on Brownie when hardware GL is active)
   const keySunLight = new THREE.DirectionalLight(0xffb468, 0.42);
   keySunLight.position.set(4.5, 9.5, 3.5);
   keySunLight.castShadow = true;
-  keySunLight.shadow.mapSize.set(1024, 1024);
-  keySunLight.shadow.radius = 2.0;
+  const shadowSize = highResShadows ? 2048 : 1024;
+  keySunLight.shadow.mapSize.set(shadowSize, shadowSize);
+  keySunLight.shadow.radius = 2.2;
   keySunLight.shadow.camera.near = 1;
   keySunLight.shadow.camera.far = 22;
   keySunLight.shadow.camera.left = -4.8;
@@ -3511,8 +3808,142 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
   group.add(dustMotes);
 
   const roomDimState = { living: false, kitchen: false, study: false };
+  let sinkTapActive = false;
+  let sinkFillLevel = 0;
+  let doorLatchTimer = 0;
+  let bell401FlashTimer = 0;
+  let bell402FlashTimer = 0;
+  let pomSwingImpulse = 0;
+  let pomSwingPhase = 0;
+  let bowlRippleTimer = 0;
+  let milkRippleTimer = 0;
+  let goldfishSplashTimer = 0;
+  let goldfishAngle = 0;
+  let remotePulseTimer = 0;
+  let laserPenPulseTimer = 0;
+  let laptopMashTimer = 0;
+  let deliveryTornTimer = 0;
+  let laundryDropTimer = -1;
+  let hoardSparkleTimer = 0;
+  const clawMarkCount: Record<'scratch_post' | 'scratch_living_sofa' | 'scratch_402_sofa' | 'scratch_401_sofa', number> = {
+    scratch_post: 0,
+    scratch_living_sofa: 0,
+    scratch_402_sofa: 0,
+    scratch_401_sofa: 0,
+  };
+
   const setRoomLightDimmed = (room: 'living' | 'kitchen' | 'study', dimmed: boolean) => {
     roomDimState[room] = dimmed;
+    const switches = roomSwitchMeshes[room];
+    for (let i = 0; i < switches.length; i++) {
+      switches[i].rotation.x = dimmed ? -0.35 : 0.28;
+    }
+  };
+  const setSinkTapActive = (active: boolean) => {
+    sinkTapActive = active;
+    sinkWaterStream.visible = active;
+    sinkTapLever.rotation.y = active ? -0.68 : 0;
+  };
+  const triggerDoorLatch = () => {
+    doorLatchTimer = 0.42;
+  };
+  const triggerDoorbellFlash = (door: '401' | '402') => {
+    if (door === '401') bell401FlashTimer = 0.9;
+    else bell402FlashTimer = 0.9;
+  };
+  const triggerScratchVisual = (
+    zoneId: 'scratch_post' | 'scratch_living_sofa' | 'scratch_402_sofa' | 'scratch_401_sofa',
+  ) => {
+    if (zoneId === 'scratch_post') {
+      pomSwingImpulse = 0.72;
+      pomSwingPhase = 0;
+    }
+    const nextCount = Math.min(3, clawMarkCount[zoneId] + 1);
+    clawMarkCount[zoneId] = nextCount;
+    const grp = clawMarkGroups[zoneId];
+    for (let i = 0; i < grp.children.length; i++) {
+      grp.children[i].visible = i < nextCount;
+    }
+  };
+  const triggerDrinkRipple = (target: 'bowl' | 'milk' | 'sink') => {
+    if (target === 'bowl') bowlRippleTimer = 1.85;
+    else if (target === 'milk') milkRippleTimer = 1.85;
+    else sinkFillLevel = Math.max(sinkFillLevel, 0.7);
+  };
+  const triggerGoldfishSplash = () => {
+    goldfishSplashTimer = 3.2;
+  };
+  const triggerRemotePulse = () => {
+    remotePulseTimer = 0.45;
+  };
+  const triggerLaserPenPulse = () => {
+    laserPenPulseTimer = 0.55;
+  };
+  const triggerLaptopMashPulse = () => {
+    laptopMashTimer = 0.6;
+  };
+  const triggerDeliveryBagRip = () => {
+    deliveryTornTimer = 14.0;
+    deliveryBagTornGroup.visible = true;
+  };
+  const triggerLaundryDrop = () => {
+    laundryDropTimer = 0;
+  };
+  const triggerHoardSparkle = () => {
+    hoardSparkleTimer = 1.8;
+  };
+  const resetInteractiveVisuals = () => {
+    sinkTapActive = false;
+    sinkFillLevel = 0;
+    sinkWaterStream.visible = false;
+    sinkBasinWater.visible = false;
+    sinkRippleRing.visible = false;
+    sinkTapLever.rotation.y = 0;
+    doorLatchTimer = 0;
+    frontDoorLatchPivot.rotation.x = 0;
+    bell401FlashTimer = 0;
+    bell402FlashTimer = 0;
+    bell401Btn.position.z = -2.49;
+    doorbellButton.position.z = 4.29;
+    bell401Mat.emissive.setHex(0xff8800);
+    bell401Mat.emissiveIntensity = 1.9;
+    doorbellGlowMat.emissive.setHex(0xff8800);
+    doorbellGlowMat.emissiveIntensity = 1.9;
+    pomSwingImpulse = 0;
+    pomPivot.rotation.set(0, 0, 0);
+    bowlRippleTimer = 0;
+    bowlRippleRing.visible = false;
+    milkRippleTimer = 0;
+    milkRippleRing.visible = false;
+    milkLiquid.scale.setScalar(1);
+    goldfishSplashTimer = 0;
+    goldfishBowlGroup.rotation.set(0, 0, 0);
+    goldfishRippleRing.visible = false;
+    remotePulseTimer = 0;
+    tvRemote.position.set(0.15, 0.47, -2.06);
+    tvRemote.rotation.set(0, 0.28, 0);
+    laserPenPulseTimer = 0;
+    laserBody.position.set(-0.42, 0.46, 2.34);
+    laserBody.rotation.set(0, 0, Math.PI / 2);
+    laptopMashTimer = 0;
+    laptopScreenMat.emissive.setHex(0x3b82f6);
+    laptopScreenMat.emissiveIntensity = 0.9;
+    laptopScreen.position.set(laptopPos.x, laptopPos.y + 0.12, laptopPos.z - 0.115);
+    deliveryTornTimer = 0;
+    deliveryBagTornGroup.visible = false;
+    laundryDropTimer = -1;
+    terraceLaundryGroup.position.set(-11.65, 1.68, 1.5);
+    terraceLaundryGroup.rotation.set(0, 0, 0);
+    hoardSparkleTimer = 0;
+    hoardSparkleRing.visible = false;
+    sedanRoot.position.y = -11.5;
+    sedanRoot.rotation.set(0, 0, 0);
+    carAlarmRing.visible = false;
+    (['scratch_post', 'scratch_living_sofa', 'scratch_402_sofa', 'scratch_401_sofa'] as const).forEach((key) => {
+      clawMarkCount[key] = 0;
+      const grp = clawMarkGroups[key];
+      for (let i = 0; i < grp.children.length; i++) grp.children[i].visible = false;
+    });
   };
 
   const emitterIndices = new Int8Array(lampEmitters.length);
@@ -3558,26 +3989,192 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     }
     balconyFloorMat.roughness = THREE.MathUtils.lerp(0.75, 0.16, rain);
 
-    // Gentle breeze sway on hanging terrace laundry
-    terraceLaundryGroup.rotation.z = Math.sin(timeSec * 2.4) * (0.06 + rain * 0.09);
+    // Terrace laundry: animated pull-down onto terrace floor or gentle breeze sway when hanging
+    if (laundryDropTimer >= 0) {
+      laundryDropTimer = Math.min(1, laundryDropTimer + dt / 0.42);
+      const ease = 1 - Math.pow(1 - laundryDropTimer, 2);
+      terraceLaundryGroup.position.set(
+        THREE.MathUtils.lerp(-11.65, -11.2, ease),
+        THREE.MathUtils.lerp(1.68, 0.04, ease),
+        1.5,
+      );
+      terraceLaundryGroup.rotation.set(
+        THREE.MathUtils.lerp(0, Math.PI / 2, ease),
+        THREE.MathUtils.lerp(0, 0.32, ease),
+        0,
+      );
+      if (laundryDropTimer >= 1) laundryDropTimer = -1;
+    } else if (terraceLaundryGroup.position.y > 0.5) {
+      terraceLaundryGroup.rotation.z = Math.sin(timeSec * 2.4) * (0.06 + rain * 0.09);
+    }
 
-    // Blinking amber car alarm hazard lights
+    // Torn Blinkit delivery bag floor scraps timer
+    if (deliveryTornTimer > 0) {
+      deliveryTornTimer = Math.max(0, deliveryTornTimer - dt);
+      if (deliveryTornTimer === 0) deliveryBagTornGroup.visible = false;
+    }
+
+    // Blinking amber car alarm hazard lights, headlights, suspension bounce & expanding shockwave ring
     const flashOn = carAlarmActive && Math.floor(timeSec * 5.5) % 2 === 0;
     for (let i = 0; i < carHazardLights.length; i++) {
       carHazardLights[i].visible = flashOn;
+    }
+    if (carAlarmActive) {
+      sedanRoot.position.y = -11.5 + Math.abs(Math.sin(timeSec * 18)) * 0.036;
+      sedanRoot.rotation.z = Math.sin(timeSec * 14) * 0.022;
+      carHeadlightMat.emissiveIntensity = flashOn ? 2.4 : 0.35;
+      carAlarmRing.visible = true;
+      const ringCycle = (timeSec * 1.9) % 1;
+      carAlarmRing.scale.setScalar(0.85 + ringCycle * 1.35);
+      (carAlarmRing.material as THREE.MeshBasicMaterial).opacity = (1 - ringCycle) * 0.72;
+    } else {
+      sedanRoot.position.y = THREE.MathUtils.damp(sedanRoot.position.y, -11.5, 10, dt);
+      sedanRoot.rotation.z = THREE.MathUtils.damp(sedanRoot.rotation.z, 0, 10, dt);
+      carHeadlightMat.emissiveIntensity = 0.55;
+      carAlarmRing.visible = false;
+    }
+
+    // Front door latch handle dip
+    if (doorLatchTimer > 0) {
+      doorLatchTimer = Math.max(0, doorLatchTimer - dt);
+      const u = Math.sin((doorLatchTimer / 0.42) * Math.PI);
+      frontDoorLatchPivot.rotation.x = u * 0.55;
+    } else {
+      frontDoorLatchPivot.rotation.x = THREE.MathUtils.damp(frontDoorLatchPivot.rotation.x, 0, 16, dt);
+    }
+
+    // Doorbell depress & bright flash
+    if (bell401FlashTimer > 0) {
+      bell401FlashTimer = Math.max(0, bell401FlashTimer - dt);
+      bell401Btn.position.z = bell401FlashTimer > 0.65 ? -2.498 : -2.49;
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 28);
+      bell401Mat.emissive.setHex(pulse > 0.5 ? 0xffffff : 0xff8800);
+      bell401Mat.emissiveIntensity = 3.2;
+    } else {
+      bell401Btn.position.z = -2.49;
+      bell401Mat.emissive.setHex(0xff8800);
+      bell401Mat.emissiveIntensity = 1.9;
+    }
+    if (bell402FlashTimer > 0) {
+      bell402FlashTimer = Math.max(0, bell402FlashTimer - dt);
+      doorbellButton.position.z = bell402FlashTimer > 0.65 ? 4.298 : 4.29;
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 28);
+      doorbellGlowMat.emissive.setHex(pulse > 0.5 ? 0xffffff : 0xff8800);
+      doorbellGlowMat.emissiveIntensity = 3.2;
+    } else {
+      doorbellButton.position.z = 4.29;
+      doorbellGlowMat.emissive.setHex(0xff8800);
+      doorbellGlowMat.emissiveIntensity = 1.9;
+    }
+
+    // Scratching post pom-pom pendulum swing
+    if (pomSwingImpulse > 0.004) {
+      pomSwingPhase += dt * 13.5;
+      pomSwingImpulse *= Math.exp(-1.6 * dt);
+      pomPivot.rotation.z = Math.sin(pomSwingPhase) * pomSwingImpulse;
+      pomPivot.rotation.x = Math.cos(pomSwingPhase * 0.8) * pomSwingImpulse * 0.55;
+    } else {
+      pomSwingImpulse = 0;
+      pomPivot.rotation.z = THREE.MathUtils.damp(pomPivot.rotation.z, 0, 8, dt);
+      pomPivot.rotation.x = THREE.MathUtils.damp(pomPivot.rotation.x, 0, 8, dt);
+    }
+
+    // Sink basin water fill & ripple animation
+    sinkFillLevel = THREE.MathUtils.clamp(sinkFillLevel + (sinkTapActive ? dt * 0.55 : -dt * 0.25), 0, 1);
+    if (sinkFillLevel > 0.02 || sinkTapActive) {
+      sinkBasinWater.visible = true;
+      sinkBasinWater.position.y = 0.848 + sinkFillLevel * 0.048;
+      sinkBasinWater.scale.setScalar(0.84 + sinkFillLevel * 0.18);
+      sinkRippleRing.visible = sinkTapActive;
+      if (sinkTapActive) {
+        const sCycle = (timeSec * 2.2) % 1;
+        sinkRippleRing.position.y = sinkBasinWater.position.y + 0.003;
+        sinkRippleRing.scale.setScalar(0.55 + sCycle * 2.2);
+        (sinkRippleRing.material as THREE.MeshBasicMaterial).opacity = (1 - sCycle) * 0.82;
+      }
+    } else {
+      sinkBasinWater.visible = false;
+      sinkRippleRing.visible = false;
+    }
+
+    // Water bowl & courtyard milk saucer lapping ripples
+    if (bowlRippleTimer > 0) {
+      bowlRippleTimer = Math.max(0, bowlRippleTimer - dt);
+      bowlRippleRing.visible = true;
+      const bCycle = (timeSec * 2.8) % 1;
+      bowlRippleRing.scale.setScalar(0.45 + bCycle * 1.7);
+      (bowlRippleRing.material as THREE.MeshBasicMaterial).opacity = (1 - bCycle) * 0.82;
+      bowlWater.position.y = 0.055 + Math.sin(timeSec * 14) * 0.0015;
+    } else {
+      bowlRippleRing.visible = false;
+    }
+    if (milkRippleTimer > 0) {
+      milkRippleTimer = Math.max(0, milkRippleTimer - dt);
+      milkRippleRing.visible = true;
+      const mCycle = (timeSec * 2.8) % 1;
+      milkRippleRing.scale.setScalar(0.45 + mCycle * 1.65);
+      (milkRippleRing.material as THREE.MeshBasicMaterial).opacity = (1 - mCycle) * 0.80;
+      milkLiquid.scale.setScalar(0.92 + Math.sin(timeSec * 12) * 0.03);
+    } else {
+      milkRippleRing.visible = false;
+      milkLiquid.scale.setScalar(THREE.MathUtils.damp(milkLiquid.scale.x, 1, 6, dt));
+    }
+
+    // Remote, laser pen, laptop mash & secret hoard visual pulses
+    if (remotePulseTimer > 0) {
+      remotePulseTimer = Math.max(0, remotePulseTimer - dt);
+      const u = Math.sin((remotePulseTimer / 0.45) * Math.PI);
+      tvRemote.position.y = 0.47 + u * 0.035;
+      tvRemote.rotation.z = u * 0.25;
+    } else {
+      tvRemote.position.y = 0.47;
+      tvRemote.rotation.z = THREE.MathUtils.damp(tvRemote.rotation.z, 0, 12, dt);
+    }
+    if (laserPenPulseTimer > 0) {
+      laserPenPulseTimer = Math.max(0, laserPenPulseTimer - dt);
+      const u = Math.sin((laserPenPulseTimer / 0.55) * Math.PI);
+      laserBody.position.y = 0.46 + u * 0.04;
+      laserBody.rotation.y = u * 0.65;
+    } else {
+      laserBody.position.y = 0.46;
+      laserBody.rotation.y = THREE.MathUtils.damp(laserBody.rotation.y, 0, 12, dt);
+    }
+    if (laptopMashTimer > 0) {
+      laptopMashTimer = Math.max(0, laptopMashTimer - dt);
+      const flash = Math.sin(timeSec * 36) > 0;
+      laptopScreenMat.emissive.setHex(flash ? 0xf59e0b : 0x38bdf8);
+      laptopScreenMat.emissiveIntensity = 1.65;
+      laptopScreen.position.y = laptopPos.y + 0.12 + Math.sin(timeSec * 40) * 0.005;
+    } else {
+      laptopScreenMat.emissive.setHex(0x3b82f6);
+      laptopScreenMat.emissiveIntensity = 0.9;
+      laptopScreen.position.y = laptopPos.y + 0.12;
+    }
+    if (hoardSparkleTimer > 0) {
+      hoardSparkleTimer = Math.max(0, hoardSparkleTimer - dt);
+      hoardSparkleRing.visible = true;
+      const hCycle = (timeSec * 2.2) % 1;
+      hoardSparkleRing.scale.setScalar(0.85 + hCycle * 0.55);
+      (hoardSparkleRing.material as THREE.MeshBasicMaterial).opacity = (1 - hCycle) * 0.85;
+    } else {
+      hoardSparkleRing.visible = false;
     }
 
     const livingOn = !roomDimState.living;
     const kitchenOn = !roomDimState.kitchen;
     const studyOn = !roomDimState.study;
 
-    lampEmitters[0].intensity = livingOn ? THREE.MathUtils.lerp(5.4, 3.1, m) : 0.08;
-    lampEmitters[1].intensity = livingOn ? THREE.MathUtils.lerp(3.8, 2.2, m) : 0.06;
-    lampEmitters[2].intensity = livingOn ? THREE.MathUtils.lerp(3.2, 2.8, m) : 1.15;
+    dlLivingMat.color.setHex(livingOn ? 0xffdf9e : 0x201d1a);
+    dlKitchenMat.color.setHex(kitchenOn ? 0xffdf9e : 0x201d1a);
+    dlStudyMat.color.setHex(studyOn ? 0xffdf9e : 0x201d1a);
 
-    lampEmitters[3].intensity = kitchenOn ? THREE.MathUtils.lerp(5.2, 2.4, m) : 0.1;
-    lampEmitters[4].intensity = studyOn ? THREE.MathUtils.lerp(5.2, 2.6, m) : 0.12;
-    lampEmitters[5].intensity = livingOn ? THREE.MathUtils.lerp(3.6, 1.8, m) : 0.45;
+    lampEmitters[0].intensity = livingOn ? THREE.MathUtils.lerp(5.4, 3.1, m) : 0;
+    lampEmitters[1].intensity = livingOn ? THREE.MathUtils.lerp(3.8, 2.2, m) : 0;
+    lampEmitters[2].intensity = livingOn ? THREE.MathUtils.lerp(3.2, 2.8, m) : 0;
+
+    lampEmitters[3].intensity = kitchenOn ? THREE.MathUtils.lerp(5.2, 2.4, m) : 0;
+    lampEmitters[4].intensity = studyOn ? THREE.MathUtils.lerp(5.2, 2.6, m) : 0;
+    lampEmitters[5].intensity = livingOn ? THREE.MathUtils.lerp(3.6, 1.8, m) : 0;
     lampEmitters[6].intensity = THREE.MathUtils.lerp(3.2, 4.1, m);
     lampEmitters[7].intensity = THREE.MathUtils.lerp(5.6, 4.2, m);
     lampEmitters[8].intensity = THREE.MathUtils.lerp(5.2, 3.4, m);
@@ -3642,22 +4239,23 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
       acFans[i].rotation.x += dt * 7.5;
     }
 
-    // Sync lamp shade & bulb emissives so flicking switches visibly turns lamps off/on
-    shadeMat.emissiveIntensity = livingOn ? THREE.MathUtils.lerp(1.45, 0.95, m) : 0.08;
-    pinkLampMat.emissiveIntensity = livingOn ? THREE.MathUtils.lerp(1.45, 0.95, m) : 0.08;
-    orangeLanternMat.emissiveIntensity = livingOn ? 1.65 : 0.75;
-    kitchenBulbMat.emissiveIntensity = kitchenOn ? THREE.MathUtils.lerp(1.85, 1.0, m) : 0.08;
-    ledMat.emissiveIntensity = studyOn ? THREE.MathUtils.lerp(2.4, 1.4, m) : 0.12;
-    bedBulbMat.emissiveIntensity = livingOn ? THREE.MathUtils.lerp(1.55, 0.9, m) : 0.28;
+    // Sync lamp shade, under-cabinet LED & bulb emissives so flicking switches visibly turns room fixtures off/on
+    shadeMat.emissiveIntensity = livingOn ? THREE.MathUtils.lerp(1.45, 0.95, m) : 0;
+    pinkLampMat.emissiveIntensity = livingOn ? THREE.MathUtils.lerp(1.45, 0.95, m) : 0;
+    orangeLanternMat.emissiveIntensity = livingOn ? 1.65 : 0;
+    kitchenBulbMat.emissiveIntensity = kitchenOn ? THREE.MathUtils.lerp(1.85, 1.0, m) : 0;
+    underCabLedMat.color.setHex(kitchenOn ? 0xffe4a8 : 0x262422);
+    ledMat.emissiveIntensity = studyOn ? THREE.MathUtils.lerp(2.4, 1.4, m) : 0;
+    bedBulbMat.emissiveIntensity = livingOn ? THREE.MathUtils.lerp(1.55, 0.9, m) : 0;
     bulbGlowMat.emissiveIntensity = THREE.MathUtils.lerp(1.8, 2.4, m);
     lampShade402Mat.emissiveIntensity = THREE.MathUtils.lerp(1.5, 1.0, m);
 
     const flicker0 = Math.sin(timeSec * 2.5) * 0.04;
-    glowMats[0].opacity = livingOn ? THREE.MathUtils.lerp(0.45, 0.65, m) + flicker0 : 0.06;
-    glowMats[1].opacity = THREE.MathUtils.lerp(0.55, 0.78, m) + Math.sin(timeSec * 2.5 + 1) * 0.04;
-    glowMats[2].opacity = livingOn ? THREE.MathUtils.lerp(0.45, 0.65, m) + Math.sin(timeSec * 2.5 + 2) * 0.04 : 0.05;
-    glowMats[3].opacity = studyOn ? THREE.MathUtils.lerp(0.5, 0.72, m) + Math.sin(timeSec * 2.5 + 3) * 0.04 : 0.08;
-    glowMats[4].opacity = livingOn ? THREE.MathUtils.lerp(0.38, 0.55, m) + Math.sin(timeSec * 2.5 + 4) * 0.04 : 0.14;
+    glowMats[0].opacity = livingOn ? THREE.MathUtils.lerp(0.45, 0.65, m) + flicker0 : 0;
+    glowMats[1].opacity = livingOn ? THREE.MathUtils.lerp(0.55, 0.78, m) + Math.sin(timeSec * 2.5 + 1) * 0.04 : 0;
+    glowMats[2].opacity = livingOn ? THREE.MathUtils.lerp(0.45, 0.65, m) + Math.sin(timeSec * 2.5 + 2) * 0.04 : 0;
+    glowMats[3].opacity = studyOn ? THREE.MathUtils.lerp(0.5, 0.72, m) + Math.sin(timeSec * 2.5 + 3) * 0.04 : 0;
+    glowMats[4].opacity = livingOn ? THREE.MathUtils.lerp(0.38, 0.55, m) + Math.sin(timeSec * 2.5 + 4) * 0.04 : 0;
     glowMats[5].opacity = THREE.MathUtils.lerp(0.42, 0.55, m) + Math.sin(timeSec * 2.1) * 0.03;
     glowMats[6].opacity = THREE.MathUtils.lerp(0.36, 0.52, m) + Math.sin(timeSec * 2.8) * 0.03;
     glowMats[7].opacity = THREE.MathUtils.lerp(0.44, 0.58, m) + Math.sin(timeSec * 2.3 + 2) * 0.03;
@@ -3665,8 +4263,23 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
       groundFloor.glowPools[gi].opacity = THREE.MathUtils.lerp(0.42, 0.62, m) + Math.sin(timeSec * 2.4 + gi) * 0.03;
     }
 
-    // Goldfish circles peacefully inside Neighbor 402 bowl
-    goldfishPivot.rotation.y = timeSec * 1.6;
+    // Goldfish swims calmly normally, or darts rapidly & rocks bowl when splashed!
+    if (goldfishSplashTimer > 0) {
+      goldfishSplashTimer = Math.max(0, goldfishSplashTimer - dt);
+      goldfishAngle += dt * 9.5;
+      goldfishBowlGroup.rotation.z = Math.sin(timeSec * 20) * 0.09 * Math.min(1, goldfishSplashTimer);
+      goldfishBowlGroup.rotation.x = Math.cos(timeSec * 16) * 0.07 * Math.min(1, goldfishSplashTimer);
+      goldfishRippleRing.visible = true;
+      const gCycle = (timeSec * 3.0) % 1;
+      goldfishRippleRing.scale.setScalar(0.45 + gCycle * 1.9);
+      (goldfishRippleRing.material as THREE.MeshBasicMaterial).opacity = (1 - gCycle) * 0.85;
+    } else {
+      goldfishAngle += dt * 1.6;
+      goldfishBowlGroup.rotation.z = THREE.MathUtils.damp(goldfishBowlGroup.rotation.z, 0, 8, dt);
+      goldfishBowlGroup.rotation.x = THREE.MathUtils.damp(goldfishBowlGroup.rotation.x, 0, 8, dt);
+      goldfishRippleRing.visible = false;
+    }
+    goldfishPivot.rotation.y = goldfishAngle;
 
     // Cruise boulevard traffic cars smoothly below Sky Terrace
     for (let i = 0; i < trafficCars.length; i++) {
@@ -3764,6 +4377,19 @@ export function buildApartment(tex: ApartmentTextures): BuiltApartment {
     catnipJarMesh,
     tvScreenMat,
     setRoomLightDimmed,
+    setSinkTapActive,
+    triggerDoorLatch,
+    triggerDoorbellFlash,
+    triggerScratchVisual,
+    triggerDrinkRipple,
+    triggerGoldfishSplash,
+    triggerRemotePulse,
+    triggerLaserPenPulse,
+    triggerLaptopMashPulse,
+    triggerDeliveryBagRip,
+    triggerLaundryDrop,
+    triggerHoardSparkle,
+    resetInteractiveVisuals,
     swivelChair: {
       group: swivelGroup,
       seatTopY: 0.52,

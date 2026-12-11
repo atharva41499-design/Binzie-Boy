@@ -339,6 +339,10 @@ export class BrownieCat {
   private blinkAmount = 0;
   private stretchYawnClock = 0;
   private pounceClock = 0;
+  private goblinVaultClock = 0;
+  private fightClock = 0;
+  private groomClock = 0;
+  private pawInteractClock = 0;
 
   constructor(
     bodyFurTex: THREE.Texture,
@@ -816,6 +820,26 @@ uniform float uPupilWidth;`,
     } else {
       this.pounceClock = 0;
     }
+    if (action === 'goblin_vault') {
+      this.goblinVaultClock += dt;
+    } else {
+      this.goblinVaultClock = 0;
+    }
+    if (action === 'cat_fight') {
+      this.fightClock += dt;
+    } else {
+      this.fightClock = 0;
+    }
+    if (action === 'groom') {
+      this.groomClock += dt;
+    } else {
+      this.groomClock = 0;
+    }
+    if (action === 'paw_interact') {
+      this.pawInteractClock += dt;
+    } else {
+      this.pawInteractClock = 0;
+    }
 
     const showBlood = bloodyPaws > 0.01;
     this.bloodPawMat.opacity = showBlood ? Math.min(0.86, 0.35 + bloodyPaws * 0.55) : 0;
@@ -824,9 +848,13 @@ uniform float uPupilWidth;`,
     }
 
     if (this.shadowDisc) {
-      this.shadowDisc.visible = action !== 'curtain_climb' && action !== 'shoulder_goblin' && action !== 'sit_in';
+      this.shadowDisc.visible =
+        action !== 'curtain_climb' &&
+        action !== 'shoulder_goblin' &&
+        action !== 'goblin_vault' &&
+        action !== 'sit_in';
       const sScale =
-        action === 'jump'
+        action === 'jump' || action === 'goblin_leap'
           ? 0.68
           : action === 'loaf' || action === 'sprawl' || action === 'sleep_side' || action === 'sleep_curl'
             ? 1.14
@@ -834,7 +862,11 @@ uniform float uPupilWidth;`,
       this.shadowDisc.scale.setScalar(sScale);
     }
 
-    // Reference A eye behavior: wide open and alert unless blinking briefly or sleeping
+    // Two-phase grooming cycle: 0..2.1s = Paw-Lick, 2.1..3.6s = Ear/Cheek Wash
+    const groomCycle = this.groomClock % 3.6;
+    const isGroomEarWash = action === 'groom' && groomCycle >= 2.1;
+
+    // Reference A eye behavior: wide open and alert unless blinking briefly, happy-squinting during ear wash, or sleeping
     this.idleBlinkTimer -= dt;
     if (this.idleBlinkTimer <= 0) {
       this.blinkAmount = 1;
@@ -843,7 +875,7 @@ uniform float uPupilWidth;`,
     this.blinkAmount = Math.max(0, this.blinkAmount - dt * 7.2);
 
     const sleepingEyesClosed = action === 'sleep_side' || action === 'sleep_curl';
-    const lidClosedAmount = sleepingEyesClosed ? 1.0 : this.blinkAmount;
+    const lidClosedAmount = sleepingEyesClosed ? 1.0 : isGroomEarWash ? Math.max(0.56, this.blinkAmount) : this.blinkAmount;
     const showLids = lidClosedAmount > 0.06;
     this.upperLidL.visible = showLids;
     this.upperLidR.visible = showLids;
@@ -862,7 +894,11 @@ uniform float uPupilWidth;`,
       action === 'pounce_charge' ||
       action === 'pounce_attack' ||
       action === 'shoulder_goblin' ||
+      action === 'goblin_leap' ||
+      action === 'goblin_vault' ||
+      action === 'cat_fight' ||
       action === 'scratch' ||
+      action === 'paw_interact' ||
       action === 'zoomies' ||
       action === 'wall_stare' ||
       action === 'curtain_climb';
@@ -873,16 +909,21 @@ uniform float uPupilWidth;`,
       action === 'stretch_yawn'
         ? Math.sin(THREE.MathUtils.clamp((this.stretchYawnClock - 0.35) / 1.15, 0, 1) * Math.PI) * 0.56
         : 0;
+    const groomLickWave = Math.sin(this.groomClock * 7.8);
     const jawOpen =
       action === 'drink'
         ? Math.max(0, Math.sin(t * 11.5)) * 0.32
         : action === 'groom'
-          ? Math.max(0, Math.sin(t * 6.5)) * 0.24
-          : action === 'pounce_attack'
+          ? isGroomEarWash
+            ? 0.04
+            : Math.max(0, groomLickWave) * 0.25
+          : action === 'pounce_attack' || action === 'goblin_leap'
             ? 0.48
-            : action === 'shoulder_goblin'
-              ? 0.28 + Math.max(0, Math.sin(t * 16)) * 0.22
-              : Math.max(meowPulse * 0.45, yawnArc);
+            : action === 'cat_fight'
+              ? 0.54
+              : action === 'shoulder_goblin'
+                ? 0.32 + Math.max(0, Math.sin(t * 20)) * 0.24
+                : Math.max(meowPulse * 0.45, yawnArc);
     this.jawGroup.rotation.x = THREE.MathUtils.damp(this.jawGroup.rotation.x, jawOpen, 18, dt);
 
     let bodyY = BASE_BODY_Y;
@@ -900,13 +941,13 @@ uniform float uPupilWidth;`,
     let curlAmount = 0;
 
     if (action === 'loaf') {
-      bodyY = 0.072;
+      bodyY = 0.068;
       torsoScaleX = 1.12;
-      torsoScaleY = 0.85;
+      torsoScaleY = 0.86;
       torsoScaleZ = 0.94;
-      headY = 0.088;
-      headZ = 0.162;
-      headPitch = 0.04;
+      headY = 0.084;
+      headZ = 0.164;
+      headPitch = 0.05;
     } else if (action === 'knead') {
       bodyY = 0.120 + Math.abs(Math.sin(t * 5.4)) * 0.008;
       bodyPitch = 0.14;
@@ -915,14 +956,37 @@ uniform float uPupilWidth;`,
       headZ = 0.162;
       headPitch = 0.18;
     } else if (action === 'groom') {
-      bodyY = 0.122;
-      bodyPitch = -0.46;
-      bodyRoll = Math.sin(t * 6.5) * 0.05;
-      torsoScaleZ = 0.94;
-      headY = 0.090 + Math.sin(t * 6.5) * 0.012;
-      headZ = 0.152;
-      headPitch = 0.50 + Math.sin(t * 6.5) * 0.16;
-      headYaw = -0.20;
+      // Seated upright on full haunches, synchronized same-side (+X left/camera-right) paw-lick & ear-wash
+      const washWave = Math.sin(this.groomClock * 5.4);
+      bodyY = 0.114;
+      bodyPitch = -0.44;
+      bodyRoll = isGroomEarWash ? -0.09 + washWave * 0.05 : -0.05 + groomLickWave * 0.03;
+      torsoScaleZ = 0.95;
+      if (isGroomEarWash) {
+        headY = 0.098 + washWave * 0.008;
+        headZ = 0.150;
+        headPitch = 0.34 + washWave * 0.12;
+        headYaw = 0.34;
+        headRoll = -0.24 + washWave * 0.06;
+      } else {
+        headY = 0.092 + groomLickWave * 0.010;
+        headZ = 0.156;
+        headPitch = 0.44 + groomLickWave * 0.14;
+        headYaw = 0.26;
+        headRoll = 0.08;
+      }
+    } else if (action === 'paw_interact') {
+      // Alert bipedal reach & paw bat (opening doors, flipping switches, ringing doorbells, swatting taps)
+      const pawU = THREE.MathUtils.clamp(this.pawInteractClock / 0.48, 0, 1);
+      const swat = Math.sin(pawU * Math.PI * 2.4);
+      bodyY = 0.164 + Math.max(0, swat) * 0.012;
+      bodyPitch = -0.48 + swat * 0.07;
+      bodyRoll = -0.08 + swat * 0.06;
+      headY = 0.106;
+      headZ = 0.162;
+      headPitch = 0.14 - swat * 0.08;
+      headYaw = 0.08;
+      ruffScale = 1.04;
     } else if (action === 'scratch') {
       bodyY = 0.175 + Math.abs(Math.sin(t * 14.0)) * 0.018;
       bodyPitch = -0.52;
@@ -974,64 +1038,87 @@ uniform float uPupilWidth;`,
       bodyY = 0.165;
       bodyPitch = -1.12;
       headPitch = 0.50;
+    } else if (action === 'goblin_leap') {
+      bodyY = 0.205;
+      bodyPitch = -0.34;
+      torsoScaleZ = 1.12;
+      headY = 0.104;
+      headZ = 0.184;
+      headPitch = -0.22;
+      ruffScale = 1.12;
     } else if (action === 'shoulder_goblin') {
-      bodyY = 0.102 + Math.abs(Math.sin(t * 16)) * 0.016;
-      bodyPitch = 0.34 + Math.sin(t * 18) * 0.10;
-      bodyRoll = Math.sin(t * 22) * 0.14;
-      headY = 0.108;
-      headZ = 0.176;
-      headPitch = -0.22 + Math.sin(t * 16) * 0.08;
-      headYaw = Math.sin(t * 13) * 0.22;
-      ruffScale = 1.09;
+      bodyY = 0.108 + Math.abs(Math.sin(t * 20)) * 0.022;
+      bodyPitch = 0.38 + Math.sin(t * 24) * 0.14;
+      bodyRoll = Math.sin(t * 26) * 0.22;
+      headY = 0.112;
+      headZ = 0.178;
+      headPitch = -0.26 + Math.sin(t * 20) * 0.12;
+      headYaw = Math.sin(t * 16) * 0.34;
+      ruffScale = 1.14;
+    } else if (action === 'goblin_vault') {
+      bodyY = 0.19;
+      torsoScaleZ = 0.94;
+      headPitch = 0.24;
+      ruffScale = 1.10;
+    } else if (action === 'cat_fight') {
+      bodyY = 0.165 + Math.abs(Math.sin(this.fightClock * 26)) * 0.045;
+      bodyPitch = Math.sin(this.fightClock * 22) * 0.42;
+      bodyRoll = Math.cos(this.fightClock * 28) * 0.55;
+      torsoScaleZ = 1.04;
+      headY = 0.098;
+      headZ = 0.178;
+      headPitch = -0.18 + Math.sin(this.fightClock * 26) * 0.18;
+      headYaw = Math.sin(this.fightClock * 20) * 0.32;
+      ruffScale = 1.20;
     } else if (action === 'wall_stare') {
       bodyY = 0.152;
       bodyPitch = -0.24;
       headPitch = -0.32;
     } else if (action === 'rest_chin') {
       const breath = Math.sin(t * 1.65) * 0.022;
-      bodyY = 0.068;
-      bodyPitch = 0.03;
-      torsoScaleX = 1.04 + breath * 0.5;
-      torsoScaleY = 0.90 - breath;
+      bodyY = 0.064;
+      bodyPitch = 0.02;
+      torsoScaleX = 1.05 + breath * 0.5;
+      torsoScaleY = 0.88 - breath;
       torsoScaleZ = 1.02;
-      headY = 0.042;
-      headZ = 0.188;
-      headPitch = 0.14;
+      headY = 0.032;
+      headZ = 0.178;
+      headPitch = 0.12;
     } else if (action === 'sleep_side') {
       const deepBreath = Math.sin(t * 1.15) * 0.032;
-      bodyY = 0.094;
-      bodyRoll = 1.62;
+      bodyY = 0.072;
+      bodyRoll = 1.48;
       torsoScaleX = 1.02 + deepBreath;
       torsoScaleY = 0.94 - deepBreath * 0.6;
       torsoScaleZ = 1.02;
-      headY = 0.084;
-      headZ = 0.172;
-      headPitch = 0.14;
-      headYaw = -0.18;
-      headRoll = -0.28;
+      headY = 0.066;
+      headZ = 0.166;
+      headPitch = 0.12;
+      headYaw = -0.20;
+      headRoll = -0.34;
     } else if (action === 'sprawl') {
       const breath = Math.sin(t * 1.45) * 0.026;
-      bodyY = 0.066;
-      torsoScaleX = 1.08 + breath * 0.4;
+      bodyY = 0.064;
+      torsoScaleX = 1.09 + breath * 0.4;
       torsoScaleY = 0.84 - breath;
-      torsoScaleZ = 1.04;
-      headY = 0.038;
-      headZ = 0.192;
-      headPitch = 0.14;
-      headRoll = 0.12;
+      torsoScaleZ = 1.05;
+      headY = 0.034;
+      headZ = 0.190;
+      headPitch = 0.12;
+      headRoll = 0.10;
     } else if (action === 'sleep_curl') {
       const deepBreath = Math.sin(t * 1.05) * 0.028;
       bodyY = 0.064;
-      bodyRoll = 0.14;
-      curlAmount = 0.90;
+      bodyRoll = 0.16;
+      curlAmount = 0.94;
       torsoScaleX = 1.03 + deepBreath;
       torsoScaleY = 0.90 - deepBreath * 0.5;
       torsoScaleZ = 0.96;
-      headY = 0.062;
-      headZ = 0.132;
-      headPitch = 0.30;
-      headYaw = 0.86;
-      headRoll = 0.22;
+      headY = 0.058;
+      headZ = 0.126;
+      headPitch = 0.28;
+      headYaw = 0.88;
+      headRoll = 0.24;
     } else if (action === 'stretch_yawn') {
       const bowProgress = Math.sin(THREE.MathUtils.clamp(this.stretchYawnClock / 1.85, 0, 1) * Math.PI);
       bodyY = 0.138 - bowProgress * 0.024;
@@ -1062,7 +1149,15 @@ uniform float uPupilWidth;`,
     }
 
     this.bodyRig.position.y = THREE.MathUtils.damp(this.bodyRig.position.y, bodyY, 14, dt);
-    this.bodyRig.rotation.x = THREE.MathUtils.damp(this.bodyRig.rotation.x, bodyPitch, 12, dt);
+    if (action === 'goblin_vault') {
+      const flipU = Math.min(1, this.goblinVaultClock / 0.36);
+      this.bodyRig.rotation.x = -flipU * Math.PI * 2;
+    } else {
+      if (Math.abs(this.bodyRig.rotation.x) > Math.PI) {
+        this.bodyRig.rotation.x = ((this.bodyRig.rotation.x + Math.PI) % (Math.PI * 2)) - Math.PI;
+      }
+      this.bodyRig.rotation.x = THREE.MathUtils.damp(this.bodyRig.rotation.x, bodyPitch, 12, dt);
+    }
     this.bodyRig.rotation.z = THREE.MathUtils.damp(this.bodyRig.rotation.z, bodyRoll, 16, dt);
     this.torsoVisualGroup.scale.x = THREE.MathUtils.damp(this.torsoVisualGroup.scale.x, torsoScaleX, 12, dt);
     this.torsoVisualGroup.scale.y = THREE.MathUtils.damp(this.torsoVisualGroup.scale.y, torsoScaleY, 12, dt);
@@ -1093,11 +1188,21 @@ uniform float uPupilWidth;`,
       let targetPosZ = leg.baseZ;
 
       if (action === 'loaf') {
-        targetHipX = leg.front ? 1.35 : -1.35;
-        targetLowerX = leg.front ? -1.35 : 1.35;
-        targetScale = 0.16;
-        targetPosX = Math.sign(leg.baseX) * 0.018;
-        targetPosY = 0.014;
+        targetScale = 0.86;
+        if (leg.front) {
+          targetHipX = 1.38;
+          targetLowerX = -1.42;
+          targetPawX = 0.10;
+          targetPosX = Math.sign(leg.baseX) * 0.028;
+          targetPosY = -0.024;
+          targetPosZ = 0.085;
+        } else {
+          targetHipX = -1.34;
+          targetLowerX = 1.36;
+          targetPosX = Math.sign(leg.baseX) * 0.044;
+          targetPosY = -0.016;
+          targetPosZ = -0.095;
+        }
       } else if (action === 'knead') {
         if (leg.front) {
           const kPhase = idx === 0 ? t * 5.4 : t * 5.4 + Math.PI;
@@ -1106,22 +1211,60 @@ uniform float uPupilWidth;`,
         } else {
           targetHipX = -1.25;
           targetLowerX = 1.25;
-          targetScale = 0.52;
+          targetScale = 0.84;
+          targetPosY = -0.012;
         }
       } else if (action === 'groom') {
         if (leg.front && idx === 1) {
-          targetHipX = -1.48 + Math.sin(t * 6.5) * 0.22;
-          targetLowerX = -0.62;
-          targetPosX = 0.028;
-          targetPosY = 0.012;
+          if (isGroomEarWash) {
+            const wash = Math.sin(this.groomClock * 5.4);
+            targetHipX = -1.86 + wash * 0.22;
+            targetLowerX = -0.96 - wash * 0.14;
+            targetPawX = 0.42;
+            targetHipZ = 0.08;
+            targetPosX = 0.036;
+            targetPosY = 0.028;
+            targetPosZ = 0.102;
+          } else {
+            targetHipX = -1.52 + groomLickWave * 0.16;
+            targetLowerX = -0.84 + groomLickWave * 0.16;
+            targetPawX = 0.56;
+            targetHipZ = 0.14;
+            targetPosX = 0.032;
+            targetPosY = 0.016;
+            targetPosZ = 0.106;
+          }
         } else if (leg.front) {
-          targetHipX = 0.44;
-          targetLowerX = 0.06;
+          targetHipX = 0.48;
+          targetLowerX = 0.04;
+          targetPawX = -0.08;
+          targetPosY = -0.008;
+          targetPosZ = 0.096;
         } else {
-          targetHipX = -1.3;
-          targetLowerX = 1.3;
-          targetScale = 0.44;
-          targetPosY = 0.01;
+          targetScale = 0.94;
+          targetHipX = -1.24;
+          targetLowerX = 1.28;
+          targetPawX = -0.04;
+          targetHipZ = leg.baseX < 0 ? -0.14 : 0.14;
+          targetPosY = -0.012;
+          targetPosZ = -0.095;
+        }
+      } else if (action === 'paw_interact') {
+        const pawU = THREE.MathUtils.clamp(this.pawInteractClock / 0.48, 0, 1);
+        const swat = Math.sin(pawU * Math.PI * 2.4);
+        if (leg.front && idx === 1) {
+          targetHipX = -1.72 + swat * 0.34;
+          targetLowerX = 0.22 - Math.abs(swat) * 0.18;
+          targetPawX = 0.45;
+          targetHipZ = 0.08;
+          targetPosZ = 0.112;
+        } else if (leg.front) {
+          targetHipX = 0.42;
+          targetLowerX = 0.08;
+          targetPawX = -0.06;
+        } else {
+          targetHipX = -0.58;
+          targetLowerX = 0.78;
         }
       } else if (action === 'scratch') {
         if (leg.front) {
@@ -1146,34 +1289,53 @@ uniform float uPupilWidth;`,
           targetHipX = 0.82;
           targetLowerX = 0.22;
         }
+      } else if (action === 'goblin_leap') {
+        if (leg.front) {
+          targetHipX = -1.55;
+          targetLowerX = 0.12;
+          targetHipZ = idx === 0 ? 0.16 : -0.16;
+          targetPawX = 0.45;
+        } else {
+          targetHipX = 0.95;
+          targetLowerX = 0.15;
+        }
       } else if (action === 'shoulder_goblin') {
         if (leg.front) {
-          // Rapid alternating head/ear bats while clinging on human's shoulders
-          const batPhase = idx === 0 ? t * 24 : t * 24 + Math.PI;
-          targetHipX = -1.28 + Math.sin(batPhase) * 0.56;
-          targetLowerX = 0.35 + Math.cos(batPhase) * 0.38;
-          targetHipZ = idx === 0 ? -0.18 : 0.18;
-          targetPawX = 0.32;
+          // Hyper-energetic alternating bap-bats while clinging to human's shoulders
+          const batPhase = idx === 0 ? t * 28 : t * 28 + Math.PI;
+          targetHipX = -1.35 + Math.sin(batPhase) * 0.68;
+          targetLowerX = 0.38 + Math.cos(batPhase) * 0.44;
+          targetHipZ = idx === 0 ? -0.22 : 0.22;
+          targetPawX = 0.36;
         } else {
-          // Hind legs grip inward around neck/back shoulders
-          targetHipX = -0.78;
-          targetLowerX = 0.92;
-          targetHipZ = idx === 2 ? -0.34 : 0.34;
+          // Hind legs bicycle & grip tightly around shoulders
+          targetHipX = -0.82 + Math.sin(t * 20 + idx) * 0.28;
+          targetLowerX = 0.96;
+          targetHipZ = idx === 2 ? -0.36 : 0.36;
         }
+      } else if (action === 'goblin_vault') {
+        targetHipX = leg.front ? -1.15 : -0.85;
+        targetLowerX = 0.95;
+      } else if (action === 'cat_fight') {
+        const brawlPhase = this.fightClock * 32 + idx * (Math.PI * 0.5);
+        targetHipX = (leg.front ? -1.45 : 0.65) + Math.sin(brawlPhase) * 0.68;
+        targetLowerX = 0.35 + Math.cos(brawlPhase) * 0.48;
+        targetHipZ = idx % 2 === 0 ? 0.22 : -0.22;
+        targetPawX = 0.42;
       } else if (action === 'sit_in') {
         if (leg.front) {
           targetHipX = 0.62;
           targetLowerX = 0.24;
-          targetScale = 0.68;
+          targetScale = 0.78;
           targetPosX = Math.sign(leg.baseX) * 0.032;
           targetPosY = -0.01;
           targetPosZ = 0.088;
         } else {
-          targetHipX = -1.35;
-          targetLowerX = 1.3;
-          targetScale = 0.34;
-          targetPosX = Math.sign(leg.baseX) * 0.03;
-          targetPosY = 0.012;
+          targetHipX = -1.32;
+          targetLowerX = 1.32;
+          targetScale = 0.78;
+          targetPosX = Math.sign(leg.baseX) * 0.034;
+          targetPosY = -0.010;
         }
       } else if (action === 'jump') {
         targetHipX = leg.front ? -0.75 : 0.68;
@@ -1191,53 +1353,70 @@ uniform float uPupilWidth;`,
         targetLowerX = leg.front ? 0.75 : 1.05;
       } else if (action === 'rest_chin') {
         if (leg.front) {
-          targetHipX = -1.36;
-          targetLowerX = -0.14;
+          targetHipX = -1.44;
+          targetLowerX = -0.06;
           targetPawX = 1.48;
-          targetPosY = -0.022;
-          targetPosZ = 0.106;
+          targetPosX = Math.sign(leg.baseX) * 0.040;
+          targetPosY = -0.028;
+          targetPosZ = 0.104;
         } else {
-          targetHipX = -1.35;
-          targetLowerX = 1.35;
-          targetScale = 0.34;
-          targetPosY = 0.008;
+          targetHipX = -1.32;
+          targetLowerX = 1.34;
+          targetScale = 0.88;
+          targetPosX = Math.sign(leg.baseX) * 0.048;
+          targetPosY = -0.018;
+          targetPosZ = -0.102;
         }
       } else if (action === 'sleep_side') {
         const isUpperSide = idx === 1 || idx === 3;
         if (leg.front) {
-          targetHipX = isUpperSide ? -0.68 : -0.78;
-          targetLowerX = isUpperSide ? 0.82 : 0.78;
-          targetPawX = 0.22;
-          targetHipZ = isUpperSide ? -0.44 : -0.06;
-          targetPosY = isUpperSide ? -0.008 : -0.012;
-        } else {
-          targetHipX = isUpperSide ? -0.50 : -0.58;
-          targetLowerX = isUpperSide ? 0.90 : 0.86;
+          targetHipX = isUpperSide ? -0.74 : -0.82;
+          targetLowerX = isUpperSide ? 0.88 : 0.82;
           targetPawX = 0.20;
-          targetHipZ = isUpperSide ? -0.36 : -0.06;
-          targetPosY = isUpperSide ? -0.006 : -0.010;
+          targetHipZ = isUpperSide ? -0.62 : -0.05;
+          targetPosX = isUpperSide ? 0.036 : -0.046;
+          targetPosY = isUpperSide ? -0.008 : -0.014;
+        } else {
+          targetHipX = isUpperSide ? -0.54 : -0.62;
+          targetLowerX = isUpperSide ? 0.94 : 0.88;
+          targetPawX = 0.18;
+          targetHipZ = isUpperSide ? -0.54 : -0.05;
+          targetPosX = isUpperSide ? 0.038 : -0.048;
+          targetPosY = isUpperSide ? -0.006 : -0.012;
         }
-        targetScale = 0.92;
+        targetScale = 0.95;
       } else if (action === 'sprawl') {
         if (leg.front) {
-          targetHipX = -1.32;
-          targetLowerX = -0.14;
-          targetPawX = 1.44;
+          targetHipX = -1.42;
+          targetLowerX = -0.08;
+          targetPawX = 1.48;
+          targetHipZ = idx === 0 ? -0.12 : 0.12;
           targetPosZ = 0.106;
-          targetPosY = -0.022;
+          targetPosY = -0.028;
         } else {
-          targetHipX = 1.32;
-          targetLowerX = 0.18;
+          targetHipX = 1.42;
+          targetLowerX = 0.08;
           targetPawX = -1.48;
-          targetPosZ = -0.132;
-          targetPosY = -0.022;
+          targetHipZ = idx === 2 ? -0.14 : 0.14;
+          targetPosZ = -0.134;
+          targetPosY = -0.026;
         }
       } else if (action === 'sleep_curl') {
-        targetHipX = leg.front ? 1.35 : -1.35;
-        targetLowerX = leg.front ? -1.35 : 1.35;
-        targetScale = 0.22;
-        targetPosX = Math.sign(leg.baseX) * 0.022 + 0.014;
-        targetPosY = 0.012;
+        targetScale = 0.84;
+        if (leg.front) {
+          targetHipX = 1.32;
+          targetLowerX = -1.36;
+          targetPawX = 0.08;
+          targetPosX = Math.sign(leg.baseX) * 0.026 + 0.020;
+          targetPosY = -0.022;
+          targetPosZ = 0.068;
+        } else {
+          targetHipX = -1.36;
+          targetLowerX = 1.38;
+          targetPosX = Math.sign(leg.baseX) * 0.038 + 0.015;
+          targetPosY = -0.018;
+          targetPosZ = -0.088;
+        }
       } else if (action === 'stretch_yawn') {
         if (leg.front) {
           targetHipX = -1.08;
@@ -1266,13 +1445,15 @@ uniform float uPupilWidth;`,
 
     const earTwitch = Math.sin(t * 3.5) * 0.04 + meowPulse * 0.14;
     const earTilt =
-      action === 'pounce_attack' || action === 'shoulder_goblin'
-        ? 0.42
-        : action === 'stretch_yawn'
-          ? 0.18
-          : sleepingEyesClosed
-            ? 0.10
-            : 0;
+      action === 'cat_fight'
+        ? 0.62
+        : action === 'goblin_leap' || action === 'shoulder_goblin' || action === 'pounce_attack'
+          ? 0.48
+          : action === 'stretch_yawn'
+            ? 0.18
+            : sleepingEyesClosed
+              ? 0.10
+              : 0;
     this.earL.rotation.z = 0.34 + earTilt + earTwitch;
     this.earR.rotation.z = -0.34 - earTilt - earTwitch * 0.6;
 
@@ -1284,20 +1465,23 @@ uniform float uPupilWidth;`,
       if (action === 'zoomies') {
         baseLift = 0.42;
         targetY = Math.sin(t * 9.0 - i * 0.42) * 0.16;
-      } else if (action === 'shoulder_goblin') {
-        baseLift = 0.52;
-        targetY = Math.sin(t * 16.0 - i * 0.48) * 0.24;
-      } else if (action === 'pounce_attack') {
-        baseLift = 0.14;
-        targetY = Math.sin(t * 13.0 - i * 0.35) * 0.15;
+      } else if (action === 'cat_fight') {
+        baseLift = 0.85;
+        targetY = Math.sin(t * 24.0 - i * 0.5) * 0.32;
+      } else if (action === 'shoulder_goblin' || action === 'goblin_vault') {
+        baseLift = 0.64;
+        targetY = Math.sin(t * 18.0 - i * 0.48) * 0.28;
+      } else if (action === 'pounce_attack' || action === 'goblin_leap' || action === 'paw_interact') {
+        baseLift = action === 'paw_interact' ? 0.52 : 0.16;
+        targetY = Math.sin(t * 14.0 - i * 0.35) * 0.16;
       } else if (action === 'loaf' || action === 'rest_chin') {
-        baseLift = 0.02;
-        segPitch = 0.02;
-        targetY = i === 0 ? 0.54 : 0.28 + Math.sin(t * 1.4 - i * 0.25) * 0.03;
-      } else if (action === 'sleep_curl') {
-        baseLift = -0.05;
+        baseLift = 0.01;
         segPitch = 0.015;
-        targetY = i === 0 ? 0.68 : 0.32;
+        targetY = i === 0 ? 0.54 : 0.22 + Math.sin(t * 1.4 - i * 0.25) * 0.025;
+      } else if (action === 'sleep_curl') {
+        baseLift = -0.04;
+        segPitch = 0.015;
+        targetY = i === 0 ? 0.62 : 0.23;
       } else if (action === 'sleep_side' || action === 'sprawl') {
         baseLift = -0.02;
         segPitch = 0.018;
@@ -1311,9 +1495,9 @@ uniform float uPupilWidth;`,
         segPitch = 0.04;
         targetY = i === 0 ? 0.64 : 0.34;
       } else if (action === 'groom') {
-        baseLift = 0.05;
-        segPitch = 0.04;
-        targetY = i === 0 ? 0.42 : 0.2;
+        baseLift = 0.04;
+        segPitch = 0.03;
+        targetY = i === 0 ? -0.44 : -0.18 + Math.sin(t * 2.2 - i * 0.2) * 0.02;
       } else if (action === 'pounce_charge') {
         baseLift = 0.08;
         targetY = Math.sin(t * 14.0 - i * 0.4) * 0.18;

@@ -5,6 +5,7 @@ import {
   buildHumanHead,
   buildHumanTorso,
 } from './CharacterArt';
+import { DizzyStarsEffect } from './DizzyStarsEffect';
 
 export type HoomanId = 'Atharva' | 'Shruti';
 
@@ -51,6 +52,7 @@ export class HoomanNPC {
 
   private readonly bodyGroup = new THREE.Group();
   private readonly headGroup: THREE.Group;
+  private readonly dizzyStars: DizzyStarsEffect;
   private readonly armL: THREE.Group;
   private readonly armR: THREE.Group;
   private readonly elbowL: THREE.Group;
@@ -67,6 +69,7 @@ export class HoomanNPC {
   private distractionTimer = 0;
   private walkPhase = 0;
   private stuckTimer = 0;
+  private shakenPhase: 'panic' | 'dizzy' = 'panic';
 
   constructor(id: HoomanId, waypoints: HoomanWaypoint[], contactShadowTex?: THREE.Texture) {
     this.id = id;
@@ -199,6 +202,9 @@ export class HoomanNPC {
     this.headGroup.position.set(0, isAtharva ? 1.59 : 1.56, 0.015);
     this.bodyGroup.add(this.headGroup);
 
+    this.dizzyStars = new DizzyStarsEffect(isAtharva ? 1.84 : 1.81);
+    this.bodyGroup.add(this.dizzyStars.root);
+
     // Midnight Phone Flashlight (off during Evening)
     this.flashlight = new THREE.SpotLight(0xfff4dd, 0, 9.5, Math.PI / 5.2, 0.45, 1.5);
     this.flashlight.visible = false;
@@ -218,12 +224,19 @@ export class HoomanNPC {
     }
   }
 
-  public triggerShaken(duration = 2.6) {
+  public triggerShaken(duration = 2.6, phase: 'panic' | 'dizzy' = 'panic') {
     this.mode = 'shaken';
+    this.shakenPhase = phase;
     this.reactionTimer = duration;
+    this.dizzyStars.setActive(phase === 'dizzy');
+  }
+
+  public triggerDizzyStun(duration = 2.6) {
+    this.triggerShaken(duration, 'dizzy');
   }
 
   public sendToInvestigate(pos: THREE.Vector3, duration = 4.5, isMidnightPatrol = false) {
+    if (this.mode === 'shaken') return;
     this.investigateTarget = pos.clone();
     this.investigateTimer = duration;
     this.walkingToBed = false;
@@ -325,6 +338,8 @@ export class HoomanNPC {
     const t = performance.now() * 0.001;
 
     if (this.mode === 'sleeping' && !this.walkingToBed) {
+      this.dizzyStars.setActive(false);
+      this.dizzyStars.update(dt);
       this.flashlight.intensity = THREE.MathUtils.damp(this.flashlight.intensity, 0, 8, dt);
       this.flashlight.visible = this.flashlight.intensity > 0.01;
       if (this.shadowDisc) this.shadowDisc.visible = false;
@@ -350,24 +365,51 @@ export class HoomanNPC {
 
     if (this.mode === 'shaken') {
       this.reactionTimer -= dt;
-      this.bodyGroup.position.y = Math.abs(Math.sin(t * 15)) * 0.045;
-      this.bodyGroup.rotation.x = 0.24 + Math.sin(t * 16) * 0.08;
-      this.bodyGroup.rotation.z = Math.sin(t * 21) * 0.13;
-      this.headGroup.rotation.set(
-        0.34 + Math.sin(t * 18) * 0.14,
-        Math.sin(t * 22) * 0.34,
-        Math.cos(t * 19) * 0.16,
-      );
-      this.armL.rotation.set(-2.35 + Math.sin(t * 20) * 0.44, 0, -0.26 + Math.cos(t * 16) * 0.16);
-      this.armR.rotation.set(-2.35 - Math.sin(t * 20) * 0.44, 0, 0.26 - Math.cos(t * 16) * 0.16);
-      this.elbowL.rotation.x = -1.78 + Math.sin(t * 22) * 0.28;
-      this.elbowR.rotation.x = -1.78 - Math.sin(t * 22) * 0.28;
-      const st = Math.sin(t * 15);
-      this.legL.rotation.x = st * 0.34;
-      this.legR.rotation.x = -st * 0.34;
-      this.kneeL.rotation.x = Math.max(0.18, -st * 0.38 + 0.28);
-      this.kneeR.rotation.x = Math.max(0.18, st * 0.38 + 0.28);
+      if (this.shakenPhase === 'dizzy') {
+        this.dizzyStars.setActive(true);
+        this.dizzyStars.update(dt, this.headGroup.rotation.x, this.headGroup.rotation.z);
+        this.bodyGroup.position.y = THREE.MathUtils.damp(this.bodyGroup.position.y, -0.025, 10, dt);
+        this.bodyGroup.rotation.x = 0.09 + Math.sin(t * 2.8) * 0.05;
+        this.bodyGroup.rotation.y = Math.sin(t * 2.2) * 0.14;
+        this.bodyGroup.rotation.z = Math.sin(t * 3.4) * 0.09;
+        this.headGroup.rotation.set(
+          0.16 + Math.sin(t * 4.6) * 0.12,
+          Math.cos(t * 4.6) * 0.28,
+          Math.sin(t * 4.6) * 0.16,
+        );
+        // Right hand up rubbing dizzy forehead/temple; left arm out for balance
+        this.armL.rotation.set(-0.28 + Math.sin(t * 3.4) * 0.12, 0, -0.32);
+        this.armR.rotation.set(-1.75 + Math.sin(t * 5.2) * 0.08, 0, 0.22);
+        this.elbowL.rotation.x = -0.35;
+        this.elbowR.rotation.x = -1.65;
+        // Legs planted firmly with slight knee wobble (complete movement pause)
+        this.legL.rotation.x = -0.10;
+        this.legR.rotation.x = 0.08;
+        this.kneeL.rotation.x = 0.22;
+        this.kneeR.rotation.x = 0.18;
+      } else {
+        this.dizzyStars.setActive(false);
+        this.dizzyStars.update(dt);
+        this.bodyGroup.position.y = Math.abs(Math.sin(t * 16)) * 0.045;
+        this.bodyGroup.rotation.x = 0.24 + Math.sin(t * 18) * 0.10;
+        this.bodyGroup.rotation.y = Math.sin(t * 16) * 0.20;
+        this.bodyGroup.rotation.z = Math.sin(t * 20) * 0.14;
+        this.headGroup.rotation.set(
+          0.32 + Math.sin(t * 20) * 0.15,
+          Math.sin(t * 22) * 0.36,
+          Math.cos(t * 18) * 0.16,
+        );
+        this.armL.rotation.set(-2.35 + Math.sin(t * 22) * 0.45, 0, -0.34 + Math.cos(t * 18) * 0.20);
+        this.armR.rotation.set(-2.35 - Math.sin(t * 22) * 0.45, 0, 0.34 - Math.cos(t * 18) * 0.20);
+        this.elbowL.rotation.x = -1.75 + Math.sin(t * 22) * 0.28;
+        this.elbowR.rotation.x = -1.75 - Math.sin(t * 22) * 0.28;
+        this.legL.rotation.x = -0.14;
+        this.legR.rotation.x = 0.14;
+        this.kneeL.rotation.x = 0.26;
+        this.kneeR.rotation.x = 0.26;
+      }
       if (this.reactionTimer <= 0) {
+        this.dizzyStars.setActive(false);
         this.bodyGroup.position.y = 0;
         this.bodyGroup.rotation.set(0, 0, 0);
         this.headGroup.rotation.set(0, 0, 0);
@@ -379,6 +421,9 @@ export class HoomanNPC {
       }
       return;
     }
+    this.dizzyStars.setActive(false);
+    this.dizzyStars.update(dt);
+    this.bodyGroup.rotation.y = THREE.MathUtils.damp(this.bodyGroup.rotation.y, 0, 10, dt);
     this.bodyGroup.rotation.z = THREE.MathUtils.damp(this.bodyGroup.rotation.z, 0, 10, dt);
     this.armL.rotation.z = THREE.MathUtils.damp(this.armL.rotation.z, 0, 10, dt);
     this.armR.rotation.z = THREE.MathUtils.damp(this.armR.rotation.z, 0, 10, dt);

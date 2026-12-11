@@ -561,6 +561,52 @@ export class CatAudioEngine {
     osc.stop(now + 0.045);
   }
 
+  public playDoorHandleLatch() {
+    const ctx = this.ensureContext();
+    if (!ctx || this.muted) return;
+    const now = ctx.currentTime;
+    // Metallic latch unhook click
+    const latch = ctx.createOscillator();
+    const latchGain = ctx.createGain();
+    latch.type = 'triangle';
+    latch.frequency.setValueAtTime(980, now);
+    latch.frequency.exponentialRampToValueAtTime(240, now + 0.055);
+    latchGain.gain.setValueAtTime(0.16, now);
+    latchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+    latch.connect(latchGain);
+    this.routeOutput(latchGain);
+    latch.onended = () => {
+      latch.disconnect();
+      latchGain.disconnect();
+    };
+    latch.start(now);
+    latch.stop(now + 0.07);
+
+    // Subtle wooden hinge swing creak
+    const creak = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const creakGain = ctx.createGain();
+    creak.type = 'sawtooth';
+    creak.frequency.setValueAtTime(145, now + 0.05);
+    creak.frequency.linearRampToValueAtTime(215, now + 0.24);
+    filter.type = 'bandpass';
+    filter.frequency.value = 520;
+    filter.Q.value = 4.5;
+    creakGain.gain.setValueAtTime(0.001, now + 0.05);
+    creakGain.gain.linearRampToValueAtTime(0.075, now + 0.11);
+    creakGain.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+    creak.connect(filter);
+    filter.connect(creakGain);
+    this.routeOutput(creakGain);
+    creak.onended = () => {
+      creak.disconnect();
+      filter.disconnect();
+      creakGain.disconnect();
+    };
+    creak.start(now + 0.05);
+    creak.stop(now + 0.32);
+  }
+
   public playKeyboardMash() {
     const ctx = this.ensureContext();
     if (!ctx || this.muted) return;
@@ -794,27 +840,28 @@ export class CatAudioEngine {
     }
   }
 
-  public playDogBark(heavy = false) {
+  public playDogBark(heavy = false, volumeScale = 1.0) {
     const ctx = this.ensureContext();
     if (!ctx || this.muted) return;
+    const scale = Math.max(0.08, Math.min(1.0, volumeScale));
     const now = ctx.currentTime;
-    const offsets = heavy ? [0, 0.19, 0.40] : [0, 0.22];
+    const offsets = heavy ? [0, 0.24] : [0];
     offsets.forEach((offset, i) => {
       const t = now + offset;
       const osc = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
-      osc.type = 'sawtooth';
-      const startFreq = heavy ? (i % 2 === 0 ? 225 : 255) : i === 0 ? 390 : 440;
-      const endFreq = heavy ? 92 : 195;
+      osc.type = 'triangle';
+      const startFreq = heavy ? (i === 0 ? 148 : 132) : 245;
+      const endFreq = heavy ? 72 : 125;
       osc.frequency.setValueAtTime(startFreq, t);
-      osc.frequency.exponentialRampToValueAtTime(endFreq, t + (heavy ? 0.17 : 0.14));
-      filter.type = 'bandpass';
-      filter.frequency.value = heavy ? 520 : 820;
-      filter.Q.value = heavy ? 1.3 : 1.6;
+      osc.frequency.exponentialRampToValueAtTime(endFreq, t + (heavy ? 0.14 : 0.11));
+      filter.type = 'lowpass';
+      filter.frequency.value = heavy ? 420 : 620;
+      filter.Q.value = 0.7;
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(heavy ? 0.30 : 0.24, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.19 : 0.16));
+      gain.gain.linearRampToValueAtTime((heavy ? 0.085 : 0.07) * scale, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (heavy ? 0.16 : 0.13));
       osc.connect(filter);
       filter.connect(gain);
       this.routeOutput(gain);
@@ -824,30 +871,28 @@ export class CatAudioEngine {
         gain.disconnect();
       };
       osc.start(t);
-      osc.stop(t + (heavy ? 0.20 : 0.17));
+      osc.stop(t + (heavy ? 0.17 : 0.14));
     });
 
-    // Metallic chain clink for heavy guard dog surges
-    if (heavy) {
-      [0.06, 0.24, 0.44].forEach((offset) => {
-        const t = now + offset;
-        const clink = ctx.createOscillator();
-        const clinkGain = ctx.createGain();
-        clink.type = 'triangle';
-        clink.frequency.setValueAtTime(2200 + Math.random() * 650, t);
-        clink.frequency.exponentialRampToValueAtTime(980, t + 0.055);
-        clinkGain.gain.setValueAtTime(0.001, t);
-        clinkGain.gain.linearRampToValueAtTime(0.09, t + 0.006);
-        clinkGain.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
-        clink.connect(clinkGain);
-        this.routeOutput(clinkGain);
-        clink.onended = () => {
-          clink.disconnect();
-          clinkGain.disconnect();
-        };
-        clink.start(t);
-        clink.stop(t + 0.07);
-      });
+    // Subtle chain rattle only on heavy surges
+    if (heavy && scale > 0.28) {
+      const t = now + 0.05;
+      const clink = ctx.createOscillator();
+      const clinkGain = ctx.createGain();
+      clink.type = 'triangle';
+      clink.frequency.setValueAtTime(1350 + Math.random() * 250, t);
+      clink.frequency.exponentialRampToValueAtTime(650, t + 0.045);
+      clinkGain.gain.setValueAtTime(0.001, t);
+      clinkGain.gain.linearRampToValueAtTime(0.022 * scale, t + 0.005);
+      clinkGain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+      clink.connect(clinkGain);
+      this.routeOutput(clinkGain);
+      clink.onended = () => {
+        clink.disconnect();
+        clinkGain.disconnect();
+      };
+      clink.start(t);
+      clink.stop(t + 0.055);
     }
   }
 

@@ -15,6 +15,11 @@ export interface GroundLampEmitter {
 
 export interface BuiltGroundFloor {
   carHazardLights: THREE.Mesh[];
+  sedanRoot: THREE.Group;
+  carAlarmRing: THREE.Mesh;
+  carHeadlightMat: THREE.MeshStandardMaterial;
+  milkLiquid: THREE.Mesh;
+  milkRippleRing: THREE.Mesh;
   trafficCars: Array<{
     group: THREE.Group;
     laneX: number;
@@ -189,8 +194,8 @@ export function buildGroundFloor(params: {
   // ==========================================================
   const lobbyFloorMat = new THREE.MeshStandardMaterial({
     map: tex.corridorTile,
-    roughness: 0.24,
-    metalness: 0.1,
+    roughness: 0.18,
+    metalness: 0.14,
   });
   addFloorZone(-10.5, -3.2, -4.6, 4.4, lobbyFloorMat, gY);
 
@@ -198,6 +203,26 @@ export function buildGroundFloor(params: {
   lobbyCeiling.rotation.x = Math.PI / 2;
   lobbyCeiling.position.set(-6.85, -8.35, -0.1);
   group.add(lobbyCeiling);
+
+  // Coffered dark-walnut ceiling beams & warm recessed lobby downlight pucks
+  for (const bx of [-9.4, -6.85, -4.3]) {
+    pushBox(walnutParts, bx, -8.40, -0.1, 0.14, 0.11, 8.85);
+  }
+  for (const bz of [-3.4, -1.1, 1.3, 3.5]) {
+    pushBox(walnutParts, -6.85, -8.40, bz, 7.15, 0.11, 0.14);
+  }
+  const lobbyDownlightParts: THREE.BufferGeometry[] = [];
+  for (const lx of [-8.8, -5.0]) {
+    for (const lz of [-1.8, 0.2, 2.4]) {
+      const bezel = new THREE.CylinderGeometry(0.11, 0.11, 0.025, 14);
+      bezel.translate(lx, -8.36, lz);
+      goldParts.push(bezel);
+      const lens = new THREE.CylinderGeometry(0.085, 0.085, 0.03, 12);
+      lens.translate(lx, -8.365, lz);
+      lobbyDownlightParts.push(lens);
+    }
+  }
+  group.add(new THREE.Mesh(mergeStatic(lobbyDownlightParts), bulbGlowMat));
 
   // Perimeter & Elevator Flanking Walls
   addWall(-3.2, -4.6, -3.2, 4.4, 3.15, T, wallCreamMat, gY);
@@ -207,6 +232,12 @@ export function buildGroundFloor(params: {
   addWall(-10.5, -2.6, -7.5, -2.6, 3.15, T, wallCreamMat, gY);
   addWall(-5.7, -2.6, -3.2, -2.6, 3.15, T, wallCreamMat, gY);
   addWall(-7.5, -2.6, -5.7, -2.6, 0.95, T, wallCreamMat, -9.3);
+
+  // Polished black-granite & brushed-brass Ground Floor Elevator Portal Surround
+  pushBox(blackIronParts, -7.52, gY + 1.12, -2.51, 0.11, 2.24, 0.14);
+  pushBox(blackIronParts, -5.68, gY + 1.12, -2.51, 0.11, 2.24, 0.14);
+  pushBox(blackIronParts, -6.60, gY + 2.26, -2.51, 1.96, 0.12, 0.14);
+  pushBox(goldParts, -6.60, gY + 2.20, -2.43, 1.84, 0.025, 0.02);
 
   // Aluminium-and-Glass Residential Entrance Portal at x = -10.5 (wide open doorway z = -1.7..1.9)
   const alumMat = new THREE.MeshStandardMaterial({ color: 0x2c333d, roughness: 0.28, metalness: 0.78 });
@@ -586,10 +617,27 @@ export function buildGroundFloor(params: {
   const milkPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.03, 14), ceramicWhiteMat);
   milkPlate.position.set(-11.4, -11.48, -3.15);
   group.add(milkPlate);
-  const milkLiquid = new THREE.Mesh(new THREE.CircleGeometry(0.11, 12), ceramicWhiteMat);
+  const milkLiquid = new THREE.Mesh(
+    new THREE.CircleGeometry(0.11, 12),
+    new THREE.MeshStandardMaterial({ color: 0xfefcf6, roughness: 0.16 }),
+  );
   milkLiquid.rotation.x = -Math.PI / 2;
   milkLiquid.position.set(-11.4, -11.462, -3.15);
   group.add(milkLiquid);
+  const milkRippleRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.032, 0.048, 18),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  milkRippleRing.rotation.x = -Math.PI / 2;
+  milkRippleRing.position.set(-11.4, -11.458, -3.15);
+  milkRippleRing.visible = false;
+  group.add(milkRippleRing);
   interactiveZones.push({
     id: 'courtyard_milk',
     label: 'Lap Courtyard Stray Milk Saucer',
@@ -963,7 +1011,7 @@ export function buildGroundFloor(params: {
   addPhysicsProp('g_fried_fish', 'Tapri Fried Fish', fishGroup, -18.05, -10.58, -5.1, 0.06, 1.5, false, true);
 
   // Build Sculpted Parked Sedan & Bajaj Chetak-style Scooter via VehicleBuilder
-  const { carHazardLights } = buildParkedVehicles({
+  const { carHazardLights, sedanRoot, carAlarmRing, carHeadlightMat } = buildParkedVehicles({
     group,
     tex,
     colliders,
@@ -1111,11 +1159,14 @@ export function buildGroundFloor(params: {
   group.add(mergedBrick);
   group.add(new THREE.Mesh(mergeStatic(sandstoneParts), sandstoneMat));
 
-  // Soft warm floor glow pools for Ground Floor landmarks
+  // Soft warm floor glow pools for Ground Floor landmarks & boulevard sodium streetlamps
   addGroundGlowPool(-4.4, gY + 0.02, 2.75, 2.4, 0xffbe5c, 0.48);
   addGroundGlowPool(-10.5, gY + 0.02, 0.1, 3.0, 0xffb85c, 0.44);
   addGroundGlowPool(-15.5, gY + 0.02, 0.0, 3.6, 0xffb34d, 0.46);
   addGroundGlowPool(-18.4, gY + 0.02, -4.9, 2.8, 0xffa43c, 0.52);
+  for (let sz = -26; sz <= 26; sz += 13) {
+    addGroundGlowPool(-22.4, gY + 0.025, sz, 4.8, 0xffa83c, 0.34);
+  }
 
   // Dedicated Ground-Floor Light Emitters (routed dynamically into the 4-slot PointLight pool)
   const lampEmitters: GroundLampEmitter[] = [
@@ -1127,6 +1178,11 @@ export function buildGroundFloor(params: {
 
   return {
     carHazardLights,
+    sedanRoot,
+    carAlarmRing,
+    carHeadlightMat,
+    milkLiquid,
+    milkRippleRing,
     trafficCars,
     lampEmitters,
     wetMaterials,

@@ -100,7 +100,7 @@ export class GuardDogNPC {
   public update(
     dt: number,
     browniePos: THREE.Vector3,
-    onBark: (isFirstPissOff: boolean) => void,
+    onBark: (isFirstPissOff: boolean, distToCat: number) => void,
   ) {
     const t = performance.now() * 0.001;
     this.barkCooldown = Math.max(0, this.barkCooldown - dt);
@@ -109,14 +109,14 @@ export class GuardDogNPC {
     const onGroundFloor = browniePos.y < -9.0 && browniePos.y > -12.6;
     const distToCat = onGroundFloor ? this.currentPos.distanceTo(browniePos) : 999;
 
-    if (this.furiousTimer > 0 || (onGroundFloor && distToCat < 3.4)) {
+    if (this.furiousTimer > 0 || (onGroundFloor && distToCat < 1.95)) {
       this.anger = Math.min(100, this.anger + dt * 55);
-      this.mode = this.furiousTimer > 0 || distToCat < 2.95 ? 'furious_barking' : 'growling';
-    } else if (onGroundFloor && distToCat < 4.8) {
-      this.anger = Math.max(25, this.anger - dt * 15);
+      this.mode = this.furiousTimer > 0 || distToCat < 1.95 ? 'furious_barking' : 'growling';
+    } else if (onGroundFloor && distToCat < 2.75) {
+      this.anger = Math.max(15, this.anger - dt * 28);
       this.mode = 'growling';
     } else {
-      this.anger = Math.max(0, this.anger - dt * 28);
+      this.anger = Math.max(0, this.anger - dt * 45);
       if (this.anger <= 5) this.mode = 'resting';
     }
 
@@ -178,10 +178,10 @@ export class GuardDogNPC {
       this.dogRig.tailGroup.rotation.x = -0.35;
 
       if (this.barkCooldown <= 0 && onGroundFloor) {
-        this.barkCooldown = 1.25;
+        this.barkCooldown = 5.2;
         const first = !this.pissedOffOnce;
         this.pissedOffOnce = true;
-        onBark(first);
+        onBark(first, distToCat);
       }
     } else if (this.mode === 'growling') {
       this.dogRig.bodyGroup.position.y = Math.sin(t * 4) * 0.01;

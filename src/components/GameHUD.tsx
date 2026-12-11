@@ -217,6 +217,39 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               )}
             </div>
           )}
+
+          {/* Compact Pushed-Aside NPC Comments (max 2, edge-aligned) */}
+          {visibleBubbles.length > 0 && (
+            <div className="flex max-w-[205px] flex-col items-start gap-1 sm:max-w-[235px]">
+              {visibleBubbles.map((b) => (
+                <div
+                  key={b.id}
+                  className="line-clamp-2 rounded-md border border-white/10 bg-[#0d121a]/82 px-2 py-1 text-[10px] leading-snug text-[#efe8dc]/95 shadow sm:text-[11px]"
+                >
+                  <span
+                    className={`font-semibold ${
+                      b.speaker === 'Neighbor 402' || b.speaker === 'Kaalu'
+                        ? 'text-rose-300'
+                        : b.speaker === 'Neighbor 401'
+                          ? 'text-teal-300'
+                          : b.speaker === 'Watchman'
+                            ? 'text-sky-300'
+                            : b.speaker === 'Minu'
+                              ? 'text-pink-300'
+                              : b.speaker === 'Lulza'
+                                ? 'text-fuchsia-300'
+                                : b.speaker === 'Shera' || b.speaker === 'Bhura' || b.speaker === 'Misty'
+                                  ? 'text-orange-300'
+                                  : 'text-amber-300'
+                    }`}
+                  >
+                    {b.speaker}:{' '}
+                  </span>
+                  <span>{b.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Top-Right Compact Action & Status Dropdowns */}
@@ -272,40 +305,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Bottom Area: Contextual Speech Bubbles (max 2) & Interact/Jump Prompts */}
+      {/* Bottom Area: Interact & Jump Prompts */}
       <div className="flex flex-col items-center gap-2 pb-1">
-        {visibleBubbles.length > 0 && (
-          <div className="flex w-full max-w-4xl flex-col items-start gap-1.5">
-            {visibleBubbles.map((b) => (
-              <div
-                key={b.id}
-                className="rounded-lg border border-white/12 bg-[#10151e]/90 px-3 py-1.5 text-xs text-[#f6efe6] shadow"
-              >
-                <span
-                  className={`font-semibold ${
-                    b.speaker === 'Neighbor 402' || b.speaker === 'Kaalu'
-                      ? 'text-rose-300'
-                      : b.speaker === 'Neighbor 401'
-                        ? 'text-teal-300'
-                        : b.speaker === 'Watchman'
-                          ? 'text-sky-300'
-                          : b.speaker === 'Minu'
-                            ? 'text-pink-300'
-                            : b.speaker === 'Lulza'
-                              ? 'text-fuchsia-300'
-                              : b.speaker === 'Shera' || b.speaker === 'Bhura' || b.speaker === 'Misty'
-                                ? 'text-orange-300'
-                                : 'text-amber-300'
-                  }`}
-                >
-                  {b.speaker}:{' '}
-                </span>
-                <span>{b.text}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
         {(hud.interactPrompt || hud.jumpTargetLabel) && (
           <div className="flex flex-wrap items-center justify-center gap-2">
             {hud.interactPrompt && (

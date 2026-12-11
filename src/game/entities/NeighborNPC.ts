@@ -5,6 +5,7 @@ import {
   buildHumanHead,
   buildHumanTorso,
 } from './CharacterArt';
+import { DizzyStarsEffect } from './DizzyStarsEffect';
 
 export type NeighborMode = 'inside_idle' | 'answering_door' | 'annoyed_chase' | 'shaken' | 'complaining_at_404';
 
@@ -63,6 +64,7 @@ export class NeighborNPC {
   private readonly cfg: NeighborConfig;
   private readonly bodyGroup = new THREE.Group();
   private readonly headGroup: THREE.Group;
+  private readonly dizzyStars: DizzyStarsEffect;
   private readonly armL: THREE.Group;
   private readonly armR: THREE.Group;
   private readonly elbowL: THREE.Group;
@@ -83,6 +85,7 @@ export class NeighborNPC {
   private complaintTimer = 0;
   private walkPhase = 0;
   private returningFromComplaint = false;
+  private shakenPhase: 'panic' | 'dizzy' = 'panic';
 
   constructor(contactShadowTex?: THREE.Texture, config?: Partial<NeighborConfig>) {
     this.cfg = {
@@ -240,10 +243,13 @@ export class NeighborNPC {
     });
     this.headGroup.position.set(0, 1.59, 0.015);
     this.bodyGroup.add(this.headGroup);
+
+    this.dizzyStars = new DizzyStarsEffect(1.84);
+    this.bodyGroup.add(this.dizzyStars.root);
   }
 
   public onDoorbellRung() {
-    if (this.mode === 'complaining_at_404') return;
+    if (this.mode === 'complaining_at_404' || this.mode === 'shaken') return;
     this.mode = 'answering_door';
     this.doorOpenTimer = 20;
     this.targetPos.copy(this.thresholdPos);
@@ -257,10 +263,16 @@ export class NeighborNPC {
     this.returningFromComplaint = false;
   }
 
-  public triggerShaken(duration = 2.8) {
+  public triggerShaken(duration = 2.8, phase: 'panic' | 'dizzy' = 'panic') {
     this.mode = 'shaken';
+    this.shakenPhase = phase;
     this.reactionTimer = duration;
-    this.shooCooldown = 4.0;
+    this.shooCooldown = 4.5;
+    this.dizzyStars.setActive(phase === 'dizzy');
+  }
+
+  public triggerDizzyStun(duration = 2.6) {
+    this.triggerShaken(duration, 'dizzy');
   }
 
   public reset() {
@@ -268,6 +280,8 @@ export class NeighborNPC {
     this.doorOpenTimer = 0;
     this.shooCooldown = 0;
     this.reactionTimer = 0;
+    this.shakenPhase = 'panic';
+    this.dizzyStars.setActive(false);
     this.complaintTimer = 0;
     this.returningFromComplaint = false;
     this.root.position.copy(this.homePos);
@@ -286,24 +300,49 @@ export class NeighborNPC {
 
     if (this.mode === 'shaken') {
       this.reactionTimer -= dt;
-      this.bodyGroup.position.y = Math.abs(Math.sin(t * 15)) * 0.04;
-      this.bodyGroup.rotation.x = 0.22 + Math.sin(t * 16) * 0.08;
-      this.bodyGroup.rotation.z = Math.sin(t * 21) * 0.13;
-      this.headGroup.rotation.set(
-        0.32 + Math.sin(t * 18) * 0.14,
-        Math.sin(t * 22) * 0.34,
-        Math.cos(t * 19) * 0.16,
-      );
-      this.armL.rotation.set(-2.3 + Math.sin(t * 20) * 0.42, 0, -0.26 + Math.cos(t * 16) * 0.16);
-      this.armR.rotation.set(-2.3 - Math.sin(t * 20) * 0.42, 0, 0.26 - Math.cos(t * 16) * 0.16);
-      this.elbowL.rotation.x = -1.75 + Math.sin(t * 22) * 0.26;
-      this.elbowR.rotation.x = -1.75 - Math.sin(t * 22) * 0.26;
-      const st = Math.sin(t * 15);
-      this.legL.rotation.x = st * 0.30;
-      this.legR.rotation.x = -st * 0.30;
-      this.kneeL.rotation.x = Math.max(0.16, -st * 0.34 + 0.24);
-      this.kneeR.rotation.x = Math.max(0.16, st * 0.34 + 0.24);
+      if (this.shakenPhase === 'dizzy') {
+        this.dizzyStars.setActive(true);
+        this.dizzyStars.update(dt, this.headGroup.rotation.x, this.headGroup.rotation.z);
+        this.bodyGroup.position.y = THREE.MathUtils.damp(this.bodyGroup.position.y, -0.024, 10, dt);
+        this.bodyGroup.rotation.x = 0.09 + Math.sin(t * 2.8) * 0.05;
+        this.bodyGroup.rotation.y = Math.sin(t * 2.2) * 0.14;
+        this.bodyGroup.rotation.z = Math.sin(t * 3.4) * 0.09;
+        this.headGroup.rotation.set(
+          0.16 + Math.sin(t * 4.6) * 0.12,
+          Math.cos(t * 4.6) * 0.28,
+          Math.sin(t * 4.6) * 0.16,
+        );
+        this.armL.rotation.set(-0.28 + Math.sin(t * 3.4) * 0.12, 0, -0.32);
+        this.armR.rotation.set(-1.75 + Math.sin(t * 5.2) * 0.08, 0, 0.22);
+        this.elbowL.rotation.x = -0.35;
+        this.elbowR.rotation.x = -1.65;
+        this.legL.rotation.x = -0.10;
+        this.legR.rotation.x = 0.08;
+        this.kneeL.rotation.x = 0.22;
+        this.kneeR.rotation.x = 0.18;
+      } else {
+        this.dizzyStars.setActive(false);
+        this.dizzyStars.update(dt);
+        this.bodyGroup.position.y = Math.abs(Math.sin(t * 16)) * 0.042;
+        this.bodyGroup.rotation.x = 0.24 + Math.sin(t * 18) * 0.10;
+        this.bodyGroup.rotation.y = Math.sin(t * 16) * 0.20;
+        this.bodyGroup.rotation.z = Math.sin(t * 20) * 0.14;
+        this.headGroup.rotation.set(
+          0.32 + Math.sin(t * 20) * 0.15,
+          Math.sin(t * 22) * 0.36,
+          Math.cos(t * 18) * 0.16,
+        );
+        this.armL.rotation.set(-2.35 + Math.sin(t * 22) * 0.45, 0, -0.34 + Math.cos(t * 18) * 0.20);
+        this.armR.rotation.set(-2.35 - Math.sin(t * 22) * 0.45, 0, 0.34 - Math.cos(t * 18) * 0.20);
+        this.elbowL.rotation.x = -1.75 + Math.sin(t * 22) * 0.28;
+        this.elbowR.rotation.x = -1.75 - Math.sin(t * 22) * 0.28;
+        this.legL.rotation.x = -0.14;
+        this.legR.rotation.x = 0.14;
+        this.kneeL.rotation.x = 0.24;
+        this.kneeR.rotation.x = 0.24;
+      }
       if (this.reactionTimer <= 0) {
+        this.dizzyStars.setActive(false);
         this.bodyGroup.position.y = 0;
         this.bodyGroup.rotation.set(0, 0, 0);
         this.headGroup.rotation.set(0, 0, 0);
@@ -313,8 +352,11 @@ export class NeighborNPC {
       }
       return;
     }
+    this.dizzyStars.setActive(false);
+    this.dizzyStars.update(dt);
     this.bodyGroup.position.y = THREE.MathUtils.damp(this.bodyGroup.position.y, 0, 10, dt);
     this.bodyGroup.rotation.x = THREE.MathUtils.damp(this.bodyGroup.rotation.x, 0, 10, dt);
+    this.bodyGroup.rotation.y = THREE.MathUtils.damp(this.bodyGroup.rotation.y, 0, 10, dt);
     this.bodyGroup.rotation.z = THREE.MathUtils.damp(this.bodyGroup.rotation.z, 0, 10, dt);
     this.armL.rotation.z = THREE.MathUtils.damp(this.armL.rotation.z, 0, 10, dt);
     this.armR.rotation.z = THREE.MathUtils.damp(this.armR.rotation.z, 0, 10, dt);
