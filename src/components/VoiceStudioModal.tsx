@@ -41,42 +41,72 @@ export const VoiceStudioModal: React.FC<VoiceStudioModalProps> = ({
     };
   }, []);
 
+  const serverBacked = audioEngine.hasServerApi();
+
   const uploadBlob = async (blob: Blob, ext: string, defaultLabel: string) => {
     setBusy(true);
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Failed to read audio file'));
-        reader.readAsDataURL(blob);
-      });
-      const base64 = dataUrl.split(',')[1] || '';
       const parsedEnd = draftTrimEnd.trim() ? Number(draftTrimEnd) : null;
+      const safeTrimEnd =
+        parsedEnd !== null && Number.isFinite(parsedEnd) && parsedEnd > draftTrimStart ? parsedEnd : null;
+      const label = draftLabel.trim() || defaultLabel;
 
-      const res = await fetch('/api/brownie-audio/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          slot: selectedSlot,
-          label: draftLabel.trim() || defaultLabel,
-          ext,
-          dataBase64: base64,
-          trimStart: draftTrimStart,
-          trimEnd: parsedEnd && Number.isFinite(parsedEnd) && parsedEnd > draftTrimStart ? parsedEnd : null,
-        }),
-      });
-      const json = (await res.json()) as { manifest?: AudioManifest; error?: string };
-      if (!res.ok || !json.manifest) {
-        throw new Error(json.error || 'Upload failed');
+      let savedToServer = false;
+      if (serverBacked) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error('Failed to read audio file'));
+          reader.readAsDataURL(blob);
+        });
+        const base64 = dataUrl.split(',')[1] || '';
+
+        const res = await fetch('/api/brownie-audio/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            slot: selectedSlot,
+            label,
+            ext,
+            dataBase64: base64,
+            trimStart: draftTrimStart,
+            trimEnd: safeTrimEnd,
+          }),
+        });
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const json = (await res.json()) as { manifest?: AudioManifest; error?: string };
+          if (!res.ok || !json.manifest) {
+            throw new Error(json.error || 'Upload failed');
+          }
+          audioEngine.setManifest(json.manifest);
+          onManifestUpdated(audioEngine.getManifest());
+          savedToServer = true;
+        }
       }
-      audioEngine.setManifest(json.manifest);
-      onManifestUpdated(json.manifest);
+
+      if (!savedToServer) {
+        const updatedManifest = await audioEngine.saveLocalClip({
+          slot: selectedSlot,
+          label,
+          ext,
+          blob,
+          trimStart: draftTrimStart,
+          trimEnd: safeTrimEnd,
+        });
+        onManifestUpdated(updatedManifest);
+      }
+
       setDraftLabel('');
       setDraftTrimStart(0);
       setDraftTrimEnd('');
-      setStatusMsg('Saved straight to /public/audio/brownie/ for your GitHub repo.');
+      setStatusMsg(
+        savedToServer
+          ? 'Saved straight to /public/audio/brownie/.'
+          : 'Saved in your browser storage for this device.',
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save clip');
     } finally {
@@ -133,11 +163,17 @@ export const VoiceStudioModal: React.FC<VoiceStudioModalProps> = ({
     setBusy(true);
     setErrorMsg(null);
     try {
+      if (id.startsWith('local_') || !serverBacked) {
+        const updatedManifest = await audioEngine.deleteLocalClip(id);
+        onManifestUpdated(updatedManifest);
+        return;
+      }
+
       const res = await fetch(`/api/brownie-audio/${slot}/${id}`, { method: 'DELETE' });
       const json = (await res.json()) as { manifest?: AudioManifest; error?: string };
       if (!res.ok || !json.manifest) throw new Error(json.error || 'Delete failed');
       audioEngine.setManifest(json.manifest);
-      onManifestUpdated(json.manifest);
+      onManifestUpdated(audioEngine.getManifest());
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Delete failed');
     } finally {
@@ -155,7 +191,9 @@ export const VoiceStudioModal: React.FC<VoiceStudioModalProps> = ({
           <div>
             <h2 className="font-display text-xl font-bold text-[#fff8ee]">Brownie Voice Studio</h2>
             <p className="text-xs text-[#b5aa99]">
-              Record Brownie live or upload .mp3 / .wav / .m4a clips. Saved directly into your repo.
+              {serverBacked
+                ? 'Record Brownie live or upload .mp3 / .wav / .m4a clips. Saved directly into your repo.'
+                : 'Record Brownie live or upload .mp3 / .wav / .m4a clips. Saved in browser storage for your session.'}
             </p>
           </div>
           <button

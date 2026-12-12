@@ -1,13 +1,18 @@
 import type { AudioManifest, BrownieAudioClip, BrownieAudioSlot } from '../types';
+import {
+  createEmptyManifest,
+  extractLocalClipId,
+  isLocalClipUrl,
+  mergeManifests,
+  normalizeManifest,
+} from './audioManifestUtils';
+import { LocalAudioStore } from './LocalAudioStore';
 
-const EMPTY_MANIFEST: AudioManifest = {
-  demand_meow: [],
-  chirp_ekekek: [],
-  greeting_trill: [],
-  purr_loop: [],
-  grumpy_mumble: [],
-  zoomies_yowl: [],
-};
+const EMPTY_MANIFEST: AudioManifest = createEmptyManifest();
+
+function isStaticHostBuild(): boolean {
+  return typeof __STATIC_AUDIO_HOST__ !== 'undefined' && Boolean(__STATIC_AUDIO_HOST__);
+}
 
 export class CatAudioEngine {
   private ctx: AudioContext | null = null;
@@ -16,7 +21,13 @@ export class CatAudioEngine {
   private delayFeedback: GainNode | null = null;
   private delayWet: GainNode | null = null;
 
+  private readonly localStore = new LocalAudioStore();
+  private serverManifest: AudioManifest = { ...EMPTY_MANIFEST };
+  private localManifest: AudioManifest = { ...EMPTY_MANIFEST };
   private manifest: AudioManifest = { ...EMPTY_MANIFEST };
+  private serverApiAvailable = false;
+  private manifestLoadPromise: Promise<AudioManifest> | null = null;
+
   private bufferCache = new Map<string, AudioBuffer>();
   private purrTimer: number | null = null;
   private purrActive = false;
@@ -26,41 +37,88 @@ export class CatAudioEngine {
   private muted = false;
   private currentRoom = 'Living Room';
 
-  public async loadManifest(): Promise<AudioManifest> {
-    try {
-      const res = await fetch('/api/brownie-audio');
-      const contentType = res.headers.get('content-type') || '';
-      if (res.ok && contentType.includes('application/json')) {
-        const data = (await res.json()) as { manifest?: AudioManifest };
-        if (data.manifest) {
-          this.manifest = { ...EMPTY_MANIFEST, ...data.manifest };
-          this.bufferCache.clear();
-          return this.manifest;
-        }
-      }
-    } catch {
-      // Static hosting without Express API: fall back to bundled static manifest
-    }
+  public hasServerApi(): boolean {
+    return this.serverApiAvailable;
+  }
 
-    try {
-      const baseUrl = import.meta.env.BASE_URL || '/';
-      const staticRes = await fetch(`${baseUrl}audio/brownie/manifest.json`);
-      if (staticRes.ok) {
-        const parsed = (await staticRes.json()) as AudioManifest;
-        if (parsed && typeof parsed === 'object') {
-          this.manifest = { ...EMPTY_MANIFEST, ...parsed };
-          this.bufferCache.clear();
-        }
-      }
-    } catch {
-      // Fallback to procedural cat vocals cleanly
-    }
+  private rebuildCombinedManifest(): AudioManifest {
+    this.manifest = mergeManifests(this.serverManifest, this.localManifest);
     return this.manifest;
   }
 
+  public async loadManifest(forceRefresh = false): Promise<AudioManifest> {
+    if (!forceRefresh && this.manifestLoadPromise) {
+      return this.manifestLoadPromise;
+    }
+
+    this.manifestLoadPromise = (async () => {
+      let baseManifest = createEmptyManifest();
+      let loadedFromServer = false;
+
+      if (!isStaticHostBuild()) {
+        try {
+          const res = await fetch('/api/brownie-audio');
+          const contentType = res.headers.get('content-type') || '';
+          if (res.ok && contentType.includes('application/json')) {
+            const data = (await res.json()) as { manifest?: Partial<Record<string, unknown>> };
+            if (data.manifest) {
+              baseManifest = normalizeManifest(data.manifest);
+              loadedFromServer = true;
+            }
+          }
+        } catch {
+          loadedFromServer = false;
+        }
+      }
+
+      this.serverApiAvailable = loadedFromServer;
+
+      if (!loadedFromServer) {
+        try {
+          const baseUrl = import.meta.env.BASE_URL || '/';
+          const staticRes = await fetch(`${baseUrl}audio/brownie/manifest.json`);
+          const contentType = staticRes.headers.get('content-type') || '';
+          if (staticRes.ok && contentType.includes('application/json')) {
+            const parsed = (await staticRes.json()) as Partial<Record<string, unknown>>;
+            baseManifest = normalizeManifest(parsed);
+          }
+        } catch {
+          // Fallback cleanly to local clips + procedural cat vocals
+        }
+      }
+
+      this.serverManifest = baseManifest;
+      this.localManifest = await this.localStore.loadManifest();
+      this.bufferCache.clear();
+      return this.rebuildCombinedManifest();
+    })();
+
+    return this.manifestLoadPromise;
+  }
+
+  public async saveLocalClip(params: {
+    slot: BrownieAudioSlot;
+    label?: string;
+    ext: string;
+    blob: Blob;
+    trimStart: number;
+    trimEnd: number | null;
+  }): Promise<AudioManifest> {
+    const { manifest } = await this.localStore.saveClip(params);
+    this.localManifest = manifest;
+    return this.rebuildCombinedManifest();
+  }
+
+  public async deleteLocalClip(id: string): Promise<AudioManifest> {
+    this.localManifest = await this.localStore.deleteClip(id);
+    this.bufferCache.delete(`local-clip://${id}`);
+    return this.rebuildCombinedManifest();
+  }
+
   public setManifest(manifest: AudioManifest) {
-    this.manifest = { ...EMPTY_MANIFEST, ...manifest };
+    this.serverManifest = normalizeManifest(manifest);
     this.bufferCache.clear();
+    this.rebuildCombinedManifest();
   }
 
   public getManifest(): AudioManifest {
@@ -173,6 +231,16 @@ export class CatAudioEngine {
       return this.bufferCache.get(url) ?? null;
     }
     try {
+      if (isLocalClipUrl(url)) {
+        const localId = extractLocalClipId(url);
+        if (!localId) return null;
+        const arr = await this.localStore.getClipBuffer(localId);
+        if (!arr) return null;
+        const buf = await ctx.decodeAudioData(arr);
+        this.bufferCache.set(url, buf);
+        return buf;
+      }
+
       const baseUrl = import.meta.env.BASE_URL || '/';
       const resolvedUrl =
         url.startsWith('/') && !url.startsWith(baseUrl)

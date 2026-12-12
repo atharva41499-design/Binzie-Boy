@@ -129,6 +129,11 @@ export default function App() {
       void engine.audio.loadManifest().then((loaded) => {
         setManifest(loaded);
       });
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1') {
+        engine.startNewGame('story');
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to start 3D WebGL renderer.';
       setEngineError(msg);
@@ -140,6 +145,34 @@ export default function App() {
       engineRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (hud.phase === 'title') {
+      document.body.dataset.state = 'title';
+    } else if (hud.phase === 'victory') {
+      document.body.dataset.state = 'gameover';
+    } else if (hud.photoMode || voiceStudioOpen) {
+      document.body.dataset.state = 'paused';
+    } else {
+      document.body.dataset.state = 'playing';
+    }
+  }, [hud.phase, hud.photoMode, voiceStudioOpen]);
+
+  useEffect(() => {
+    if (hud.phase !== 'title' || voiceStudioOpen || engineError) return;
+    const onTitleKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLButtonElement) {
+        return;
+      }
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        engineRef.current?.startNewGame('story');
+      }
+    };
+    window.addEventListener('keydown', onTitleKey);
+    return () => window.removeEventListener('keydown', onTitleKey);
+  }, [hud.phase, voiceStudioOpen, engineError]);
 
   const customClipCount = useMemo(() => {
     return Object.values(manifest).reduce((sum, list) => sum + list.length, 0);

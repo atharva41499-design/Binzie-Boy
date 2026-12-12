@@ -1,6 +1,7 @@
 import { RotateCcw, Trophy } from 'lucide-react';
 import React from 'react';
 import type { CrimeStats, HeistProgress } from '../game/types';
+import { BrownieEmblem } from './BrownieEmblem';
 
 interface CrimeReportModalProps {
   stats: CrimeStats;
@@ -35,15 +36,7 @@ export const CrimeReportModal: React.FC<CrimeReportModalProps> = ({
       <div className="w-full max-w-2xl rounded-xl border border-amber-400/30 bg-[#131822] p-7 shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-5">
           <div className="flex items-center gap-4">
-            <img
-              src={`${import.meta.env.BASE_URL}assets/aistudio/PXL_20261107_162933945_7855e5a2.jpg`}
-              alt="Brownie triumphant"
-              referrerPolicy="no-referrer"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-              className="h-16 w-16 rounded-xl border border-amber-400/40 object-cover"
-            />
+            <BrownieEmblem className="h-16 w-16" />
             <div>
               <p className="text-xs font-semibold tracking-wide text-amber-300">
                 Balcony Victory Feast · {mins}m {secs.toString().padStart(2, '0')}s · Chaos Score {chaosScore}

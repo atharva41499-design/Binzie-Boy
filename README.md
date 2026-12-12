@@ -30,7 +30,16 @@ bun run dev
 
 Open `http://localhost:3000`.
 
-## Releasing via GitHub
+## Deploying to Vercel
+
+1. Import this repository in the **Vercel Dashboard** (or run `npx vercel` from the project root).
+2. Vercel automatically detects `vercel.json`:
+   - **Framework Preset**: Vite
+   - **Build Command**: `npm run build`
+   - **Output Directory**: `dist`
+3. SPA fallback routing, cache headers, root `/` base paths, and browser-local storage for **Brownie Voice Studio** work out of the box with no extra environment variables.
+
+## Releasing via GitHub Pages
 
 1. Create an empty repository on GitHub (for example, `brownie-the-binzie-cat`).
 2. Push this initialized `main` branch and `v1.0.0` release tag:
@@ -41,3 +50,4 @@ git push -u origin main --tags
 ```
 
 3. In your GitHub repository, open **Settings → Pages**, set **Source** to **GitHub Actions**, and GitHub will automatically build and publish the live game on every push to `main` or `v*` tag.
+

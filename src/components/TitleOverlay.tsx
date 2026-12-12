@@ -1,5 +1,6 @@
 import { Mic, Play, Sparkles, Volume2 } from 'lucide-react';
 import React from 'react';
+import { BrownieEmblem } from './BrownieEmblem';
 
 interface TitleOverlayProps {
   onStartStory: () => void;
@@ -18,15 +19,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
     <div className="pointer-events-auto fixed inset-0 z-20 flex items-end justify-start bg-gradient-to-tr from-[#090c12]/92 via-[#090c12]/45 to-transparent p-8 sm:p-12">
       <div className="max-w-xl space-y-6">
         <div className="flex items-center gap-4">
-          <img
-            src={`${import.meta.env.BASE_URL}assets/aistudio/PXL_20260824_155835542_26236f33.jpg`}
-            alt="Brownie the Binzie Cat"
-            referrerPolicy="no-referrer"
-            onError={(e) => {
-              e.currentTarget.style.display = 'none';
-            }}
-            className="h-16 w-24 shrink-0 rounded-xl border border-amber-400/40 object-cover object-[52%_68%] shadow-lg sm:h-18 sm:w-28"
-          />
+          <BrownieEmblem className="h-16 w-16 sm:h-18 sm:w-18" />
           <div>
             <p className="text-xs font-medium tracking-wide text-amber-300">
               Atharva &amp; Shruti&apos;s Apartment · Two-Act Feline Heist
@@ -45,6 +38,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
 
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
+            data-start="true"
             onClick={onStartStory}
             className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-[#140e07] transition-colors hover:bg-amber-400 whitespace-nowrap shrink-0 cursor-pointer"
           >

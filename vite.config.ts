@@ -5,8 +5,15 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(({command}) => {
+  const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+  const isStaticHostBuild = command === 'build' && (isVercel || Boolean(process.env.GITHUB_ACTIONS));
+  const defaultBuildBase = isVercel ? '/' : './';
+
   return {
-    base: command === 'build' ? (process.env.VITE_BASE_PATH ?? './') : '/',
+    base: command === 'build' ? (process.env.VITE_BASE_PATH ?? defaultBuildBase) : '/',
+    define: {
+      __STATIC_AUDIO_HOST__: JSON.stringify(isStaticHostBuild),
+    },
     plugins: [
       react(),
       tailwindcss(),
